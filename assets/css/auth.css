@@ -115,8 +115,8 @@ samp {
     width: 48px;
     height: 48px;
     border-radius: 999px;
-    background: linear-gradient(90deg, #EF4444 0%, #7072F3 100%);
-    box-shadow: 0 6px 16px -4px rgba(112, 114, 243, 0.35);
+    background: #484AE0;
+    box-shadow: 0 6px 16px -4px rgba(72, 74, 224, 0.35);
     padding: 11px;
     display: inline-flex;
     align-items: center;
