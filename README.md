@@ -353,7 +353,7 @@ MERIDIAN-INDUSTRIAL-SUPPLIES-LTD/
 │   │   └── plus-jakarta-sans-*.woff2
 │   ├── images/
 │   │   ├── brand-mark.svg       # Shared 3D cube emblem
-│   │   └── favicon.svg          # Gradient-free #484AE0 SVG favicon
+│   │   └── favicon.svg          # Transparent #7072F3 3D cube SVG favicon
 │   └── js/
 │       ├── api.js
 │       ├── auth.js              # Form validation, password toggle, carousel & login fetch

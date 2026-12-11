@@ -135,21 +135,17 @@
 .siwms-toast__leading {
     width: 28px;
     height: 28px;
-    border-radius: 999px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    overflow: hidden;
     flex-shrink: 0;
-    background: #484AE0;
-    padding: 6px;
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+    padding: 2px;
 }
 
 .siwms-toast__leading--avatar {
-    background-color: transparent;
+    border-radius: 999px;
+    overflow: hidden;
     padding: 0;
-    box-shadow: none;
 }
 
 .siwms-toast__logo,
