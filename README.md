@@ -141,7 +141,7 @@ Ensure the following tools are available:
 ### Clone the repository
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/Ghost05666/MERIDIAN-INDUSTRIAL-SUPPLIES-LTD.git
 ```
 
 Navigate into the project directory:
