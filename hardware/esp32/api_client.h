@@ -1,7 +1,7 @@
 /**
  * Meridian SIWMS - ESP32 API Client Header
  *
- * Layer: Embedded Hardware (C++ / ESP32)
+ * Layer: Embedded Hardware (C++ / Arduino ESP32)
  *
  * Purpose:
  * Declares network communication routines between the ESP32 microcontroller

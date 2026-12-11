@@ -5,6 +5,23 @@
 config/*.local.php
 hardware/esp32/secrets.h
 
+# AI coding agent & design-harness artifacts
+rules/
+.gemini/
+.impeccable/
+.claude/
+.cursor/
+.cursorrules
+.windsurf/
+.windsurfrules
+.codex/
+.agents/
+CLAUDE.md
+AGENTS.md
+GEMINI.md
+DESIGN.md
+PRODUCT.md
+
 # Logs and temporary files
 *.log
 logs/

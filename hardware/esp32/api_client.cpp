@@ -1,7 +1,7 @@
 /**
  * Meridian SIWMS - ESP32 API Client Implementation
  *
- * Layer: Embedded Hardware (C++ / ESP32)
+ * Layer: Embedded Hardware (C++ / Arduino ESP32)
  *
  * Purpose:
  * Implements HTTP/JSON communication with the Meridian SIWMS PHP hardware API.

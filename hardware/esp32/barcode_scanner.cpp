@@ -1,7 +1,7 @@
 /**
  * Meridian SIWMS - Barcode Scanner Driver Implementation
  *
- * Layer: Embedded Hardware (C++ / ESP32)
+ * Layer: Embedded Hardware (C++ / Arduino ESP32)
  *
  * Purpose:
  * Implements serial/UART communication and payload parsing for warehouse

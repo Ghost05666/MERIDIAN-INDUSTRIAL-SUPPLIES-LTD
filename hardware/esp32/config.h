@@ -1,7 +1,7 @@
 /**
  * Meridian SIWMS - ESP32 Hardware Configuration
  *
- * Layer: Embedded Hardware (C++ / ESP32)
+ * Layer: Embedded Hardware (C++ / Arduino ESP32)
  *
  * Purpose:
  * Centralises hardware pin mappings, network settings, and device identifiers

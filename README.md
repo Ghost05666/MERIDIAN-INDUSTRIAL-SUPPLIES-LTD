@@ -201,17 +201,25 @@ MERIDIAN-INDUSTRIAL-SUPPLIES-LTD/
 │
 ├── assets/
 │   ├── css/
+│   │   ├── auth.css
 │   │   ├── components.css
 │   │   ├── dashboard.css
 │   │   ├── main.css
 │   │   └── responsive.css
 │   ├── icons/
 │   ├── images/
+│   │   └── meridian-logo.svg
 │   └── js/
 │       ├── api.js
+│       ├── auth.js
 │       ├── main.js
 │       ├── navigation.js
 │       └── notifications.js
+│
+├── auth/
+│   ├── _showcase.php
+│   ├── forgot-password.php
+│   └── login.php
 │
 ├── config/
 │   ├── app.php
@@ -233,7 +241,7 @@ MERIDIAN-INDUSTRIAL-SUPPLIES-LTD/
 │       ├── barcode_scanner.cpp
 │       ├── barcode_scanner.h
 │       ├── config.h
-│       └── main.cpp
+│       └── esp32.ino
 │
 ├── includes/
 │   ├── auth.php
