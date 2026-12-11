@@ -1,0 +1,13 @@
+/**
+ * Meridian SIWMS - Main Stylesheet
+ *
+ * Layer: Frontend / Styling (CSS3)
+ *
+ * Purpose:
+ * Defines base design tokens, typography, CSS reset rules, and core application layout.
+ *
+ * Expected functionality:
+ * - Colour palette, spacing, and typography CSS custom properties
+ * - Base HTML5 element resets and global layout shell (header, sidebar, main content)
+ * - Consistent surface, border, and utility styling across all modules
+ */

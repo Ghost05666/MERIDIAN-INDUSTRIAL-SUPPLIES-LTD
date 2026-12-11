@@ -187,33 +187,99 @@ Inventory balances and transaction records must be updated together to maintain 
 ## Project Structure
 
 ```text
-Meridian-SIWMS/
+MERIDIAN-INDUSTRIAL-SUPPLIES-LTD/
+│
+├── api/
+│   ├── auth.php
+│   ├── hardware.php
+│   ├── inventory.php
+│   ├── orders.php
+│   ├── receiving.php
+│   ├── reports.php
+│   ├── returns.php
+│   └── warehouse.php
 │
 ├── assets/
 │   ├── css/
-│   ├── js/
-│   └── images/
+│   │   ├── components.css
+│   │   ├── dashboard.css
+│   │   ├── main.css
+│   │   └── responsive.css
+│   ├── icons/
+│   ├── images/
+│   └── js/
+│       ├── api.js
+│       ├── main.js
+│       ├── navigation.js
+│       └── notifications.js
 │
-├── includes/
+├── config/
+│   ├── app.php
+│   └── database.php
 │
 ├── dashboard/
+│   ├── index.php
+│   ├── inventory-summary.php
+│   └── warehouse-overview.php
 │
-├── inventory/
-│
-├── warehouse/
-│
-├── reports/
+├── database/
+│   ├── schema.sql
+│   └── seeds.sql
 │
 ├── hardware/
 │   └── esp32/
+│       ├── api_client.cpp
+│       ├── api_client.h
+│       ├── barcode_scanner.cpp
+│       ├── barcode_scanner.h
+│       ├── config.h
+│       └── main.cpp
 │
-├── database/
+├── includes/
+│   ├── auth.php
+│   ├── footer.php
+│   ├── functions.php
+│   ├── header.php
+│   └── sidebar.php
 │
+├── modules/
+│   ├── dispatch/
+│   │   └── index.php
+│   ├── inventory/
+│   │   ├── index.php
+│   │   ├── products.php
+│   │   ├── stock-levels.php
+│   │   └── transactions.php
+│   ├── packing/
+│   │   └── index.php
+│   ├── picking/
+│   │   └── index.php
+│   ├── receiving/
+│   │   ├── index.php
+│   │   ├── inspection.php
+│   │   └── purchase-orders.php
+│   ├── reports/
+│   │   └── index.php
+│   ├── returns/
+│   │   └── index.php
+│   └── warehouse/
+│       ├── floor-plan.php
+│       ├── index.php
+│       ├── locations.php
+│       ├── qr-codes.php
+│       └── transfers.php
+│
+├── services/
+│   ├── HardwareService.php
+│   ├── InventoryService.php
+│   ├── LocationService.php
+│   └── TransactionService.php
+│
+├── .gitignore
 ├── index.php
+├── LICENSE
 └── README.md
 ```
-
-*Directory structure is illustrative and should be adjusted to match the actual repository.*
 
 ## Project Status
 

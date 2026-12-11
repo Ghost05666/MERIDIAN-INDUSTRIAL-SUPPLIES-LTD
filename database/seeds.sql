@@ -1,0 +1,16 @@
+-- =============================================================================
+-- Meridian SIWMS - Reference Seed Data
+--
+-- Layer: Database (MySQL)
+--
+-- Purpose:
+-- Populates initial mandatory structural data required for warehouse WH1.
+--
+-- Expected functionality:
+-- - Insert the single approved warehouse record: WH1
+-- - Insert the ten approved warehouse zones (Z01 through Z10):
+--   Z01 Receiving, Z02 Inspection, Z03 Raw Materials Storage,
+--   Z04 Components Storage, Z05 Finished Goods Storage, Z06 Production Supply,
+--   Z07 Picking, Z08 Packing, Z09 Dispatch, Z10 Returns and Quarantine
+-- - Insert initial system roles and baseline configuration records
+-- =============================================================================

@@ -1,0 +1,38 @@
+# Environment and local overrides
+.env
+.env.local
+.env.*.local
+config/*.local.php
+hardware/esp32/secrets.h
+
+# Logs and temporary files
+*.log
+logs/
+tmp/
+temp/
+
+# Embedded C++ / ESP32 build artifacts
+.pio/
+build/
+*.o
+*.d
+*.elf
+*.bin
+*.map
+
+# Database backups and exports
+*.bak
+*.dump
+*.sql.gz
+
+# Editor and IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS metadata files
+.DS_Store
+Thumbs.db
+Desktop.ini

@@ -1,0 +1,13 @@
+/**
+ * Meridian SIWMS - Responsive Stylesheet
+ *
+ * Layer: Frontend / Styling (CSS3)
+ *
+ * Purpose:
+ * Adapts application layouts for tablet, handheld scanner, and mobile viewports.
+ *
+ * Expected functionality:
+ * - Responsive media queries for sidebar collapse and grid reflow
+ * - Mobile-friendly table scrolling and touch-sized action controls
+ * - Print-friendly rules for QR labels and operational reports
+ */

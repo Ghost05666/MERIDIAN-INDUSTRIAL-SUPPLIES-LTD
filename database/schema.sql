@@ -1,0 +1,20 @@
+-- =============================================================================
+-- Meridian SIWMS - Relational Database Schema
+--
+-- Layer: Database (MySQL)
+--
+-- Purpose:
+-- Defines the relational table structure, constraints, and indexes for
+-- Meridian SIWMS in warehouse WH1.
+--
+-- Expected functionality / tables:
+-- - Users and roles for authentication and transaction accountability
+-- - Products, categories, and barcode mappings
+-- - Warehouse hierarchy tables: warehouse (WH1), zones (Z01-Z10), aisles,
+--   racks, shelves, and bins (enforcing WH1-Z{ZZ}-A{AA}-R{RR}-S{SS}-B{BB})
+-- - Stock balances (with non-negative quantity constraints)
+-- - Immutable stock transaction ledger (product, quantity, source/destination
+--   locations, status, transaction type, responsible user, timestamp, reference)
+-- - Purchase orders, inspection records, picking/packing/dispatch orders, returns
+-- - Registered ESP32 hardware devices and scan event logs
+-- =============================================================================
