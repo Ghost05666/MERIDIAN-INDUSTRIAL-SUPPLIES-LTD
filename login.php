@@ -112,9 +112,9 @@ if (getCurrentUser() !== null) {
                     </button>
                     <div class="auth-help-box" id="auth-help-box" hidden>
                         <strong>Simulated Local Accounts (Password: Meridian@2026)</strong><br>
-                        Admin: <code>admin@meridianindustrial.ng</code><br>
-                        Receiving &amp; QC: <code>qc@meridianindustrial.ng</code><br>
-                        Warehouse Operator: <code>operator@meridianindustrial.ng</code>
+                        Admin: <code>admin</code> &middot; Receiving/QC: <code>qc_lead</code> &middot; Operator: <code>operator</code><br>
+                        Dispatch Rider: <code>rider</code> &middot; Procurement: <code>procurement</code><br>
+                        Production: <code>production</code> &middot; Auditor: <code>auditor</code>
                     </div>
                 </div>
             </div>

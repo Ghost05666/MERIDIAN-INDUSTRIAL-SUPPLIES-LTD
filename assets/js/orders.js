@@ -8,6 +8,7 @@
     let state = { customers: [], orders: [], picking_tasks: [], dispatches: [], products: [], packing_locations: [], dispatch_locations: [] };
     const cfg = document.querySelector("[data-can-manage]");
     const canManage = cfg?.getAttribute("data-can-manage") === "1";
+    const canDispatch = cfg?.getAttribute("data-can-dispatch") === "1";
 
     async function load() {
         try {
@@ -58,7 +59,12 @@
                     <td class="dash-tabular">${SiwmsApp.escapeHtml(d.order_number)}</td>
                     <td class="text-xs"><strong>${SiwmsApp.escapeHtml(d.carrier_name)}</strong><div class="text-muted">${SiwmsApp.escapeHtml(d.waybill_number || "—")}</div></td>
                     <td class="dash-tabular">${SiwmsApp.escapeHtml(d.location_code)}</td>
-                    <td>${SiwmsApp.statusBadge(d.status)}</td>
+                    <td>
+                        <div class="flex items-center gap-2">
+                            ${SiwmsApp.statusBadge(d.status)}
+                            ${canDispatch && d.status === "Dispatched" ? `<button type="button" class="dash-btn dash-btn--sm" data-mark-delivered="${d.dispatch_id}">Mark Delivered</button>` : ""}
+                        </div>
+                    </td>
                 </tr>
             `).join("");
 
@@ -203,6 +209,21 @@
                     SiwmsApp.notify("success", "Picked", res.message);
                     load();
                 } catch (err) { SiwmsApp.notify("error", "Pick error", err.message); }
+                return;
+            }
+
+            const delivBtn = e.target.closest("[data-mark-delivered]");
+            if (delivBtn) {
+                const ok = await SiwmsApp.confirm("Confirm Customer Delivery", "Mark this dispatched shipment and customer order as Delivered?", "Mark Delivered");
+                if (!ok) return;
+                try {
+                    const res = await SiwmsApp.api("api/dispatch/index.php", {
+                        method: "POST",
+                        body: { action: "mark_delivered", dispatch_id: Number(delivBtn.getAttribute("data-mark-delivered")) },
+                    });
+                    SiwmsApp.notify("success", "Delivered", res.message);
+                    load();
+                } catch (err) { SiwmsApp.notify("error", "Error", err.message); }
                 return;
             }
 

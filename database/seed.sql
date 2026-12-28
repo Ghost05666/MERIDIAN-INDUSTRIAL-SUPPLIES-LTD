@@ -13,9 +13,13 @@ USE `SIWMS_database`;
 -- 1. ROLES & PERMISSIONS
 -- -----------------------------------------------------------------------------
 INSERT INTO `roles` (`role_id`, `role_code`, `role_name`, `description`) VALUES
-(1, 'ADMIN', 'Administrator', 'Full system access across warehouse, procurement, production, reports, audit logs, and administration.'),
-(2, 'RECEIVING_QC', 'Receiving & Quality Control Officer', 'Manage purchase order intake, Goods Receipt Notes, quality inspections, damaged/quarantined stock, and release for put-away.'),
-(3, 'WAREHOUSE_OP', 'Warehouse Operator', 'View inventory, perform put-away, execute stock transfers, scan QR codes, pick/pack customer orders, and prepare dispatches.');
+(1, 'ADMIN',           'Administrator',                       'Full system access across warehouse, procurement, production, reports, audit logs, and administration.'),
+(2, 'RECEIVING_QC',    'Receiving & Quality Control Officer', 'Manage purchase order intake, Goods Receipt Notes, quality inspections, damaged/quarantined stock, and release for put-away.'),
+(3, 'WAREHOUSE_OP',    'Warehouse Operator',                  'View inventory, perform put-away, execute stock transfers, scan QR codes, pick/pack customer orders, and prepare dispatches.'),
+(4, 'DISPATCH_RIDER',  'Dispatch Rider',                      'View assigned outbound orders and dispatch schedules, confirm outbound loading/dispatch, and record proof of customer delivery.'),
+(5, 'PROCUREMENT',     'Procurement Officer',                 'Manage product catalogue, suppliers, and Purchase Orders including approval and supplier performance reporting.'),
+(6, 'PROD_SUPERVISOR', 'Production Supervisor',               'Manage Bills of Materials (BOMs), production orders, live MRP shortages, material issuance, and finished goods registration.'),
+(7, 'AUDITOR',         'Inventory & Finance Auditor',         'Read-only oversight across inventory balances, NGN valuations, procurement, production, orders, and all 12 operational reports.');
 
 INSERT INTO `permissions` (`permission_id`, `permission_key`, `module_name`, `description`) VALUES
 (1,  'dashboard.view',          'dashboard',       'View operational dashboard and KPIs'),
@@ -55,17 +59,35 @@ INSERT INTO `role_permissions` (`role_id`, `permission_id`) VALUES
 INSERT INTO `role_permissions` (`role_id`, `permission_id`) VALUES
 (3, 1), (3, 2), (3, 4), (3, 6), (3, 7), (3, 9), (3, 15), (3, 17), (3, 18), (3, 20), (3, 21), (3, 23);
 
+-- Dispatch Rider
+INSERT INTO `role_permissions` (`role_id`, `permission_id`) VALUES
+(4, 1), (4, 15), (4, 18), (4, 23);
+
+-- Procurement Officer
+INSERT INTO `role_permissions` (`role_id`, `permission_id`) VALUES
+(5, 1), (5, 2), (5, 3), (5, 4), (5, 10), (5, 11), (5, 12), (5, 22), (5, 23);
+
+-- Production Supervisor
+INSERT INTO `role_permissions` (`role_id`, `permission_id`) VALUES
+(6, 1), (6, 2), (6, 4), (6, 7), (6, 20), (6, 21), (6, 22), (6, 23);
+
+-- Inventory & Finance Auditor (Read-only oversight)
+INSERT INTO `role_permissions` (`role_id`, `permission_id`) VALUES
+(7, 1), (7, 2), (7, 4), (7, 7), (7, 10), (7, 15), (7, 20), (7, 22), (7, 23);
+
 -- -----------------------------------------------------------------------------
 -- 2. USERS (Local Dev Passwords — all hashed with PHP password_hash BCRYPT)
---    admin@meridianindustrial.ng / Meridian@2026
---    qc@meridianindustrial.ng    / Meridian@2026
---    operator@meridianindustrial.ng / Meridian@2026
+--    Password for all seeded demo accounts: Meridian@2026
 -- -----------------------------------------------------------------------------
 INSERT INTO `users` (`user_id`, `role_id`, `username`, `email`, `full_name`, `phone`, `department`, `password_hash`, `is_active`) VALUES
-(1, 1, 'admin',    'admin@meridianindustrial.ng',    'Chukwuemeka Okafor [Demo]', '+234-803-555-0101', 'Operations Management', '$2y$10$rl/3nh0LmNrG1Q7.o6OxhO0nD4.czXjRpsflYUSOTPQaq1Eph5eTG', 1),
-(2, 2, 'qc_lead',  'qc@meridianindustrial.ng',       'Amina Yusuf [Demo]',        '+234-803-555-0102', 'Receiving & Quality Control', '$2y$10$rl/3nh0LmNrG1Q7.o6OxhO0nD4.czXjRpsflYUSOTPQaq1Eph5eTG', 1),
-(3, 3, 'operator', 'operator@meridianindustrial.ng', 'Babajide Adeyemi [Demo]',   '+234-803-555-0103', 'Warehouse Floor Operations', '$2y$10$rl/3nh0LmNrG1Q7.o6OxhO0nD4.czXjRpsflYUSOTPQaq1Eph5eTG', 1),
-(4, 1, 'ghost',    'ghost@meridiansupplies.com',     'Meridian System Admin',     '+234-803-555-0100', 'IT & Systems', '$2y$10$6PYbfgtO0GdNikEIFsnOFOaAH2KxQ.HZJNXEqQLtsIFiZ5bb9P/R2', 1);
+(1, 1, 'admin',       'admin@meridianindustrial.ng',       'Chukwuemeka Okafor [Demo]', '+234-803-555-0101', 'Operations Management',      '$2y$10$rl/3nh0LmNrG1Q7.o6OxhO0nD4.czXjRpsflYUSOTPQaq1Eph5eTG', 1),
+(2, 2, 'qc_lead',     'qc@meridianindustrial.ng',          'Amina Yusuf [Demo]',        '+234-803-555-0102', 'Receiving & Quality Control','$2y$10$rl/3nh0LmNrG1Q7.o6OxhO0nD4.czXjRpsflYUSOTPQaq1Eph5eTG', 1),
+(3, 3, 'operator',    'operator@meridianindustrial.ng',    'Babajide Adeyemi [Demo]',   '+234-803-555-0103', 'Warehouse Floor Operations', '$2y$10$rl/3nh0LmNrG1Q7.o6OxhO0nD4.czXjRpsflYUSOTPQaq1Eph5eTG', 1),
+(4, 1, 'ghost',       'ghost@meridiansupplies.com',        'Meridian System Admin',     '+234-803-555-0100', 'IT & Systems',               '$2y$10$6PYbfgtO0GdNikEIFsnOFOaAH2KxQ.HZJNXEqQLtsIFiZ5bb9P/R2', 1),
+(5, 4, 'rider',       'rider@meridianindustrial.ng',       'Tunde Adesina [Demo]',      '+234-803-555-0104', 'Dispatch & Fleet Logistics', '$2y$10$rl/3nh0LmNrG1Q7.o6OxhO0nD4.czXjRpsflYUSOTPQaq1Eph5eTG', 1),
+(6, 5, 'procurement', 'procurement@meridianindustrial.ng', 'Funke Ogunleye [Demo]',     '+234-803-555-0105', 'Procurement & Supply Chain', '$2y$10$rl/3nh0LmNrG1Q7.o6OxhO0nD4.czXjRpsflYUSOTPQaq1Eph5eTG', 1),
+(7, 6, 'production',  'production@meridianindustrial.ng',  'Engr. Segun Balogun [Demo]','+234-803-555-0106', 'Manufacturing & Assembly',   '$2y$10$rl/3nh0LmNrG1Q7.o6OxhO0nD4.czXjRpsflYUSOTPQaq1Eph5eTG', 1),
+(8, 7, 'auditor',     'auditor@meridianindustrial.ng',     'Kemi Olatunji [Demo]',      '+234-803-555-0107', 'Internal Audit & Finance',   '$2y$10$rl/3nh0LmNrG1Q7.o6OxhO0nD4.czXjRpsflYUSOTPQaq1Eph5eTG', 1);
 
 -- -----------------------------------------------------------------------------
 -- 3. CENTRAL WAREHOUSE & TEN APPROVED DESCRIPTIVE ZONES (NO Z01/Z02/Z03)

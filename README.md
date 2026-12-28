@@ -24,6 +24,7 @@ Instead of being a static marketing website or disconnected prototype, Meridian 
 8. [Demo Login Accounts & Verification Checklist](#8-demo-login-accounts--verification-checklist)
 9. [Running Automated Tests](#9-running-automated-tests)
 10. [Troubleshooting Common Issues (Every Platform)](#10-troubleshooting-common-issues-every-platform)
+11. [Glossary of All Abbreviations, Acronyms & Code Prefixes](#11-glossary-of-all-abbreviations-acronyms--code-prefixes)
 
 ---
 
@@ -131,9 +132,13 @@ Permissions are stored in MySQL (`roles`, `permissions`, `role_permissions`) and
 
 | Role | What They Can Do |
 |---|---|
-| **Administrator** (`ADMIN`) | Full access to all 14 modules: manage users, roles & permissions, products, suppliers, approve/cancel POs, manage warehouse locations, approve stock adjustments, view all 12 reports and audit logs. |
+| **Administrator** (`ADMIN`) | Full access to all 14 modules: manage users, custom roles & permissions, products, suppliers, approve/cancel POs, manage warehouse locations, approve stock adjustments, view all 12 reports and audit logs. |
 | **Receiving & Quality Control Officer** (`RECEIVING_QC`) | View dashboard/products/inventory/warehouse/POs, receive supplier deliveries & generate GRNs, perform quality inspections, record damaged/quarantined stock, release accepted stock for put-away, manage returns & quarantine, view reports & alerts. |
 | **Warehouse Operator** (`WAREHOUSE_OP`) | View dashboard/products/inventory/warehouse, execute put-away into bins, transfer stock between bins, scan QR codes, pick & pack customer orders, confirm dispatches, issue production materials, and view alerts. |
+| **Dispatch Rider** (`DISPATCH_RIDER`) | View assigned outbound orders and dispatch docks, confirm outbound dispatch loading, mark shipments as **Delivered** (proof of delivery), and view operational alerts. |
+| **Procurement Officer** (`PROCUREMENT`) | Manage products, suppliers, and Purchase Orders (create, submit, approve, close/cancel) plus view supplier delivery & procurement reports. |
+| **Production Supervisor** (`PROD_SUPERVISOR`) | Create and manage versioned BOMs, schedule production orders, monitor live MRP shortages, issue components, record finished goods output, and view production reports. |
+| **Inventory & Finance Auditor** (`AUDITOR`) | Read-only oversight across dashboard, products, inventory balances, NGN valuations, warehouse maps, procurement, orders, production, and all 12 CSV-exportable reports. |
 
 ---
 
@@ -583,13 +588,17 @@ composer install
 
 ### Simulated Local Development Credentials
 
-All three roles share the local development password **`Meridian@2026`** (stored as bcrypt hashes in `database/seed.sql`):
+All seven operational roles share the local development password **`Meridian@2026`** (stored as bcrypt hashes in `database/seed.sql`):
 
 | Role | Email | Username | Password |
 |---|---|---|---|
 | **Administrator** | `admin@meridianindustrial.ng` | `admin` | `Meridian@2026` |
 | **Receiving & Quality Control Officer** | `qc@meridianindustrial.ng` | `qc_lead` | `Meridian@2026` |
 | **Warehouse Operator** | `operator@meridianindustrial.ng` | `operator` | `Meridian@2026` |
+| **Dispatch Rider** | `rider@meridianindustrial.ng` | `rider` | `Meridian@2026` |
+| **Procurement Officer** | `procurement@meridianindustrial.ng` | `procurement` | `Meridian@2026` |
+| **Production Supervisor** | `production@meridianindustrial.ng` | `production` | `Meridian@2026` |
+| **Inventory & Finance Auditor** | `auditor@meridianindustrial.ng` | `auditor` | `Meridian@2026` |
 
 ### 60-Second Post-Setup Verification Checklist
 
@@ -637,3 +646,94 @@ The suite verifies:
 | **Camera QR scanner says permission denied** | Browsers only allow webcam access on `localhost` or `HTTPS` | Open the app via `http://localhost/...` (not a raw LAN IP over HTTP), or use the **Manual Location Lookup** input right next to the camera button. |
 | **CSRF token error on form submit** | Browser cookies disabled or stale tab after server restart | Refresh the page (`Cmd+R` / `Ctrl+R`) to receive a fresh session CSRF token and retry. |
 | **Hosted inside a different folder name** | `.htaccess` `RewriteBase` still points to `/MERIDIAN-INDUSTRIAL-SUPPLIES-LTD/` | Update `RewriteBase /your-folder-name/` (or `RewriteBase /` for a VirtualHost root) in `.htaccess`. |
+
+---
+
+## 11. Glossary of All Abbreviations, Acronyms & Code Prefixes
+
+Every abbreviation, operational code, document prefix, and technical acronym used anywhere in Meridian SIWMS is explained in plain English below.
+
+### A. Warehouse, Inventory & Manufacturing Abbreviations
+
+| Abbreviation | Full Term | Plain-English Meaning in Meridian SIWMS |
+|---|---|---|
+| **SIWMS** | Smart Inventory and Warehouse Management System | The full enterprise software platform managing Meridian Industrial Supplies Ltd.'s warehouse, procurement, manufacturing, and distribution operations. |
+| **SKU** | Stock Keeping Unit | A unique product code (e.g., `MIS-RAW-001`) that identifies a single specific item in the catalogue. Duplicate SKUs are strictly blocked. |
+| **UOM** | Unit of Measurement | How a product is counted or measured (`PCS` = Pieces, `KG` = Kilograms, `LTR` = Litres, `SET` = Sets, `UNIT` = Units, `BOX` = Boxes, `MTR` = Metres). |
+| **PO** | Purchase Order | An official buying order sent to a supplier listing products, quantities, NGN unit prices, 7.5% VAT, and expected delivery date. |
+| **SO** | Sales Order (Customer Order) | A customer's order requesting finished goods or parts from the warehouse. |
+| **GRN** | Goods Receipt Note | Official warehouse intake document generated when a supplier truck delivers items against an approved PO (supports partial deliveries). |
+| **QC** | Quality Control | The inspection process where received goods are checked and reconciled (`Accepted + Damaged + Quarantined = Inspected`). |
+| **QA** | Quality Assurance | End-to-end testing and verification checks (including `tests/run_tests.php`) confirming business rules work reliably. |
+| **FIFO** | First-In, First-Out | Stock allocation method that picks the oldest batch (or earliest expiring batch) first when fulfilling customer orders. |
+| **BOM** | Bill of Materials | A versioned manufacturing recipe listing every raw material, component, quantity, and scrap percentage needed to build one finished product. |
+| **MRP** | Material Requirements Planning | Automated calculation comparing open production demand against available stock, reserved stock, and incoming POs to detect component shortages before manufacturing starts. |
+| **WIP** | Work in Progress | Partially fabricated assemblies currently on the factory floor (e.g., welded pump skid base frames awaiting motor installation). |
+| **FG** | Finished Goods | Completed, quality-checked industrial machines ready to be sold and dispatched to customers. |
+| **MRO** | Maintenance, Repair, and Operations | Spare parts and preventive maintenance supplies (e.g., Viton hydraulic seal kits) used to service machinery. |
+| **RMA** | Return Merchandise Authorization | A customer return record. All returned goods enter Quarantine first and never automatically become sellable stock. |
+| **QRN** | Quarantine Record Number | Tracking reference for stock held in isolation (from a failed QC inspection or customer return) until released or marked damaged. |
+| **KPI** | Key Performance Indicator | Executive performance metric calculated live from MySQL (e.g., Inventory Accuracy %, Warehouse Utilisation %, Order Fulfilment Rate %, Stockout Rate %, Inventory Turnover). |
+| **NGN (`₦`)** | Nigerian Naira | Default currency used for all product unit costs, inventory valuations, purchase orders, and customer orders. |
+| **VAT** | Value Added Tax | Nigerian standard `7.5%` tax automatically calculated on Purchase Orders. |
+| **MIS** | Meridian Industrial Supplies | Company prefix used in warehouse and SKU codes (e.g., `MIS-LAG-01` for Lagos Central Warehouse, `MIS-FG-001` for Finished Good #1). |
+
+### B. Warehouse Zone Codes & Location Segments
+
+| Code | Full Name | Role in Location Codes (`ZONE-AISLE-RACK-SHELF-BIN`) |
+|---|---|---|
+| **REC** | Receiving & Unloading Area | Inbound truck dock bays (e.g., `REC-DOCK01`). |
+| **QC** | Quality Inspection Area | Dedicated inspection benches (e.g., `QC-BENCH01`). |
+| **RAW** | Raw Materials Storage | Heavy racking for steel, aluminium, and polymers (e.g., `RAW-A01-R02-S03-B04`). |
+| **COMP** | Components & Parts Storage | Precision bearings, valves, motors, fasteners, consumables (e.g., `COMP-A02-R01-S02-B03`). |
+| **FG** | Finished Goods Storage | Completed industrial units ready for allocation (e.g., `FG-A01-R03-S01-B02`). |
+| **PROD** | Production Supply Area | Shop-floor staging bays feeding assembly lines (e.g., `PROD-LINE01-S01-B01`). |
+| **PICK** | Order Picking Area | Fast-access FIFO picking lanes (e.g., `PICK-A01-B05`). |
+| **PACK** | Packing & Labelling Area | Order consolidation and crating stations (e.g., `PACK-STN01`). |
+| **DISP** | Dispatch & Loading Area | Outbound haulage loading bays (e.g., `DISP-DOCK01`). |
+| **RET** | Returns & Quarantine Area | Physically isolated hold & damage bays (e.g., `RET-HOLD01`, `RET-DAMAGE01`). |
+| **A / R / S / B** | Aisle / Rack / Shelf / Bin | Physical rack address coordinates inside storage zones (e.g., `A01-R02-S03-B04` = Aisle 1, Rack 2, Shelf 3, Bin 4). |
+| **DOCK / BENCH / STN / LINE / HOLD / DMG** | Functional Bay Types | Non-racked operational bays: Loading Dock, QC Bench, Packing Station, Production Line, Quarantine Hold, and Damaged Hold. |
+
+### C. System-Generated Reference Number Prefixes
+
+| Prefix | Example | Document / Record Type |
+|---|---|---|
+| `SUP-` | `SUP-LAG-001` | Supplier master code |
+| `CUS-` | `CUS-NG-001` | Customer master code |
+| `PO-` | `PO-2026-0001` | Purchase Order |
+| `GRN-` | `GRN-2026-0001` | Goods Receipt Note (incoming delivery) |
+| `QC-` | `QC-2026-0001` | Quality Control Inspection record |
+| `BTH-` | `BTH-RAW01-2610` | Inventory batch / lot number |
+| `TXN-` | `TXN-2026-0001` | Immutable inventory movement ledger entry |
+| `TRF-` | `TRF-2026-0001` | Bin-to-bin stock transfer |
+| `SO-` | `SO-2026-0001` | Customer Sales Order |
+| `RES-` | `RES-2026-0001` | FIFO stock reservation for an order |
+| `PCK-` | `PCK-2026-0001` | Warehouse picking task |
+| `PKG-` | `PKG-2026-0001` | Packing & crating record |
+| `DSP-` | `DSP-2026-0001` | Outbound dispatch & waybill confirmation |
+| `RMA-` | `RMA-2026-0001` | Customer return record |
+| `QRN-` | `QRN-2026-0001` | Quarantine hold record |
+| `BOM-` | `BOM-HPU-550-V1` | Bill of Materials recipe |
+| `PRD-` | `PRD-2026-0001` | Manufacturing Production Order |
+| `OUT-` | `OUT-2026-0001` | Production completion / finished goods output record |
+
+### D. Software, Security & Technical Acronyms
+
+| Acronym | Full Term | What It Does in This Project |
+|---|---|---|
+| **API / REST** | Application Programming Interface / Representational State Transfer | The backend PHP JSON endpoints in `api/` that the browser calls via `fetch()` without reloading the whole page. |
+| **JSON** | JavaScript Object Notation | Standard response format (`{ "success": true, "message": "...", "data": {} }`) used between PHP and JavaScript. |
+| **PDO** | PHP Data Objects | PHP's secure database interface used with **prepared statements** to completely prevent SQL injection. |
+| **InnoDB & ACID** | InnoDB Storage Engine / Atomicity, Consistency, Isolation, Durability | MySQL's transactional engine ensuring stock balances, location utilisation, and ledger entries either all succeed together or all roll back on error. |
+| **RBAC** | Role-Based Access Control | Security system restricting pages and API endpoints based on a user's assigned role (`Administrator`, `Dispatch Rider`, `Warehouse Operator`, etc.). |
+| **CSRF** | Cross-Site Request Forgery | Security attack prevented by verifying a unique per-session `X-CSRF-Token` header on every `POST` request. |
+| **BCRYPT** | Blowfish Cryptographic Hash | One-way password hashing algorithm (`password_hash()` / `password_verify()`) so plaintext passwords are never stored in MySQL. |
+| **QR / SVG** | Quick Response Code / Scalable Vector Graphics | Crisp vector barcodes generated by `includes/qrcode.php` (and vector 2D floor plans) that stay razor-sharp at any print or screen zoom size. |
+| **CSV** | Comma-Separated Values | Spreadsheet-ready export format supported by all 12 reports in `modules/reports/index.php` (opens directly in Excel or Google Sheets). |
+| **UI / UX / HIG** | User Interface / User Experience / Human Interface Guidelines | Visual and interaction standards documented in `design.md` (combining OKLCH steel neutrals with Apple HIG 44px button ergonomics and whitespace). |
+| **OKLCH** | Oklab Lightness, Chroma, Hue | Perceptually uniform CSS colour model used across the auth and dashboard stylesheets for crisp, accessible contrast. |
+| **XAMPP / LAMP** | Cross-Platform (or Linux) Apache, MySQL/MariaDB, PHP, Perl | Local web server stacks used to run Meridian SIWMS on Windows, macOS, and Linux. |
+| **CLI** | Command-Line Interface | Terminal / PowerShell commands used for importing SQL files and running `php tests/run_tests.php`. |
+| **MIME** | Multipurpose Internet Mail Extensions | File content-type inspection (`finfo`) used during uploads to ensure only genuine JPG/PNG/WebP images or PDFs are accepted. |
+| **ESP32** | Espressif 32-bit Wi-Fi Microcontroller | Optional embedded hardware scaffold in `hardware/esp32/` for physical floor barcode scanners. |

@@ -17,6 +17,29 @@ $user = requireApiPermission('dispatch.confirm');
 $data = readJsonInput();
 requireCsrfToken($data);
 
+if (($data['action'] ?? '') === 'mark_delivered') {
+    $dispatchId = (int) ($data['dispatch_id'] ?? 0);
+    if ($dispatchId <= 0) {
+        jsonResponse(false, 'Valid dispatch ID is required.', null, 422);
+    }
+    try {
+        dbTransaction(function (PDO $db) use ($dispatchId, $user): void {
+            $stmt = $db->prepare('SELECT dispatch_id, dispatch_ref, order_id, status FROM dispatches WHERE dispatch_id = :id FOR UPDATE');
+            $stmt->execute(['id' => $dispatchId]);
+            $disp = $stmt->fetch();
+            if (!$disp || $disp['status'] !== 'Dispatched') {
+                throw new RuntimeException('Only active Dispatched shipments can be marked Delivered.');
+            }
+            $db->prepare('UPDATE dispatches SET status = "Delivered" WHERE dispatch_id = :id')->execute(['id' => $dispatchId]);
+            $db->prepare('UPDATE customer_orders SET status = "Delivered" WHERE order_id = :oid')->execute(['oid' => (int) $disp['order_id']]);
+            logAudit($db, (int) $user['user_id'], 'DISPATCH_DELIVERED', 'dispatch', 'dispatch', $dispatchId, "Proof of delivery recorded for {$disp['dispatch_ref']}");
+        });
+        jsonResponse(true, 'Shipment marked as Delivered.');
+    } catch (Throwable $e) {
+        jsonResponse(false, $e->getMessage(), null, 500);
+    }
+}
+
 $orderId   = (int) ($data['order_id'] ?? 0);
 $dispLocId = (int) ($data['dispatch_location_id'] ?? 0);
 $carrier   = trim((string) ($data['carrier_name'] ?? ''));

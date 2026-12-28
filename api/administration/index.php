@@ -112,6 +112,25 @@ try {
             jsonResponse(true, 'User account created successfully.', ['user_id' => $newId], 201);
         }
 
+        if ($action === 'create_role') {
+            $roleName = trim((string) ($data['role_name'] ?? ''));
+            $roleCode = strtoupper(preg_replace('/[^A-Z0-9_]/', '_', strtoupper(trim((string) ($data['role_code'] ?? $roleName)))));
+            $desc     = trim((string) ($data['description'] ?? ''));
+            if ($roleName === '' || $roleCode === '') {
+                jsonResponse(false, 'Role name is required.', null, 422);
+            }
+            $pdo->prepare('INSERT INTO roles (role_code, role_name, description) VALUES (:c, :n, :d)')
+                ->execute(['c' => substr($roleCode, 0, 40), 'n' => $roleName, 'd' => $desc ?: null]);
+            $newRoleId = (int) $pdo->lastInsertId();
+            // Grant dashboard.view by default so users with the new role can sign in
+            $dashPerm = (int) $pdo->query('SELECT permission_id FROM permissions WHERE permission_key = "dashboard.view" LIMIT 1')->fetchColumn();
+            if ($dashPerm > 0) {
+                $pdo->prepare('INSERT IGNORE INTO role_permissions (role_id, permission_id) VALUES (:r, :p)')->execute(['r' => $newRoleId, 'p' => $dashPerm]);
+            }
+            logAudit($pdo, (int) $user['user_id'], 'ROLE_CREATED', 'administration', 'role', $newRoleId, "Created custom role {$roleName} ({$roleCode})");
+            jsonResponse(true, 'Role "' . $roleName . '" created. Configure its permissions below.', ['role_id' => $newRoleId], 201);
+        }
+
         if ($action === 'update_role_permissions') {
             $roleId = (int) ($data['role_id'] ?? 0);
             $permIds = is_array($data['permission_ids'] ?? null) ? array_map('intval', $data['permission_ids']) : [];

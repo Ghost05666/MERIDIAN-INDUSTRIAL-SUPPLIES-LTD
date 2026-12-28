@@ -214,10 +214,89 @@
         `).join("");
     }
 
+    function createTextSprite(primaryText, secondaryText, accentHex, variant = "bin") {
+        const isZone = variant === "zone";
+        const canvas = document.createElement("canvas");
+        const ctx = canvas.getContext("2d");
+        const scale = 2;
+        const padX = isZone ? 22 : 16;
+        const padY = isZone ? 14 : 10;
+        const dotR = isZone ? 7 : 5;
+        const fontMain = isZone
+            ? '700 26px "Plus Jakarta Sans", -apple-system, sans-serif'
+            : '700 20px "Plus Jakarta Sans", -apple-system, sans-serif';
+        const fontSub = isZone
+            ? '600 19px "Plus Jakarta Sans", -apple-system, sans-serif'
+            : '600 16px "Plus Jakarta Sans", -apple-system, sans-serif';
+
+        ctx.font = fontMain;
+        const mainW = ctx.measureText(primaryText).width;
+        ctx.font = fontSub;
+        const subW = secondaryText ? ctx.measureText(secondaryText).width : 0;
+
+        const textW = Math.max(mainW, subW);
+        const w = Math.ceil(padX * 2 + dotR * 2 + 12 + textW);
+        const h = Math.ceil(padY * 2 + (isZone ? 28 : 22) + (secondaryText ? (isZone ? 24 : 20) : 0));
+        canvas.width = w * scale;
+        canvas.height = h * scale;
+        ctx.scale(scale, scale);
+
+        const r = isZone ? 16 : 12;
+        ctx.beginPath();
+        ctx.moveTo(r, 0);
+        ctx.lineTo(w - r, 0);
+        ctx.quadraticCurveTo(w, 0, w, r);
+        ctx.lineTo(w, h - r);
+        ctx.quadraticCurveTo(w, h, w - r, h);
+        ctx.lineTo(r, h);
+        ctx.quadraticCurveTo(0, h, 0, h - r);
+        ctx.lineTo(0, r);
+        ctx.quadraticCurveTo(0, 0, r, 0);
+        ctx.closePath();
+
+        ctx.fillStyle = isZone ? "rgba(23, 30, 46, 0.92)" : "rgba(255, 255, 255, 0.95)";
+        ctx.fill();
+        ctx.lineWidth = isZone ? 2.5 : 2;
+        ctx.strokeStyle = accentHex || (isZone ? "#64748B" : "#CBD5E1");
+        ctx.stroke();
+
+        // Colour accent indicator dot
+        ctx.beginPath();
+        ctx.arc(padX + dotR, padY + (isZone ? 14 : 11), dotR, 0, Math.PI * 2);
+        ctx.fillStyle = accentHex || "#484AE0";
+        ctx.fill();
+
+        const tx = padX + dotR * 2 + 10;
+        ctx.textBaseline = "top";
+        ctx.font = fontMain;
+        ctx.fillStyle = isZone ? "#F8FAFC" : "#0F172A";
+        ctx.fillText(primaryText, tx, padY);
+
+        if (secondaryText) {
+            ctx.font = fontSub;
+            ctx.fillStyle = isZone ? "#CBD5E1" : "#475569";
+            ctx.fillText(secondaryText, tx, padY + (isZone ? 30 : 23));
+        }
+
+        const texture = new THREE.CanvasTexture(canvas);
+        texture.minFilter = THREE.LinearFilter;
+        texture.magFilter = THREE.LinearFilter;
+        texture.needsUpdate = true;
+
+        const mat = new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false });
+        const sprite = new THREE.Sprite(mat);
+        const worldScale = isZone ? 0.023 : 0.0145;
+        sprite.scale.set(w * worldScale, h * worldScale, 1);
+        sprite.renderOrder = isZone ? 20 : 10;
+        return sprite;
+    }
+
     function init3DWarehouse() {
         const host = document.getElementById("wh-3d-canvas");
         if (!host || typeof THREE === "undefined") return;
         if (threeInited) {
+            threeCamera.aspect = host.clientWidth / host.clientHeight;
+            threeCamera.updateProjectionMatrix();
             threeRenderer.setSize(host.clientWidth, host.clientHeight);
             return;
         }
@@ -233,24 +312,34 @@
         host.innerHTML = "";
         host.appendChild(threeRenderer.domElement);
 
-        threeScene.add(new THREE.AmbientLight(0xffffff, 0.72));
-        const dir = new THREE.DirectionalLight(0xffffff, 0.65);
+        // Floating hover tooltip overlay
+        const tooltip = document.createElement("div");
+        tooltip.style.cssText = "position:absolute;pointer-events:none;z-index:30;padding:8px 12px;border-radius:10px;background:#1E293B;color:#F8FAFC;font-size:12px;line-height:1.4;box-shadow:0 10px 24px rgba(15,23,42,0.28);display:none;max-width:260px;";
+        host.appendChild(tooltip);
+
+        threeScene.add(new THREE.AmbientLight(0xffffff, 0.78));
+        const dir = new THREE.DirectionalLight(0xffffff, 0.68);
         dir.position.set(30, 50, 35);
         threeScene.add(dir);
 
         // Floor plate + subtle grid
         const floor = new THREE.Mesh(
-            new THREE.PlaneGeometry(66, 40),
-            new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.9 })
+            new THREE.PlaneGeometry(68, 42),
+            new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.92 })
         );
         floor.rotation.x = -Math.PI / 2;
         threeScene.add(floor);
-        threeScene.add(new THREE.GridHelper(64, 32, 0xcbd5e1, 0xe2e8f0));
+        threeScene.add(new THREE.GridHelper(66, 33, 0xcbd5e1, 0xe2e8f0));
 
         const locsByZone = {};
         whData.locations.forEach((l) => (locsByZone[l.zone_id] = locsByZone[l.zone_id] || []).push(l));
 
         threeMeshes = [];
+        const zoneLabelSprites = [];
+        const binLabelSprites = [];
+        let showZoneLabels = true;
+        let showBinLabels = true;
+
         whData.zones.forEach((z) => {
             // Map 2D coordinates (0..940 x 0..505) into 3D floor (-30..30 x -18..18)
             const zx = ((Number(z.map_x) + Number(z.map_w) / 2) / 940 - 0.5) * 60;
@@ -258,12 +347,36 @@
             const zw = (Number(z.map_w) / 940) * 58;
             const zd = (Number(z.map_h) / 505) * 32;
 
+            const padGeo = new THREE.BoxGeometry(zw, 0.16, zd);
             const pad = new THREE.Mesh(
-                new THREE.BoxGeometry(zw, 0.16, zd),
-                new THREE.MeshStandardMaterial({ color: z.color_hex, transparent: true, opacity: 0.2 })
+                padGeo,
+                new THREE.MeshStandardMaterial({ color: z.color_hex, transparent: true, opacity: 0.18 })
             );
             pad.position.set(zx, 0.08, zz);
             threeScene.add(pad);
+
+            // Crisp zone perimeter outline
+            const edges = new THREE.LineSegments(
+                new THREE.EdgesGeometry(padGeo),
+                new THREE.LineBasicMaterial({ color: z.color_hex, transparent: true, opacity: 0.7 })
+            );
+            edges.position.copy(pad.position);
+            threeScene.add(edges);
+
+            // Zone floating label (Full descriptive zone name + code + live utilisation %)
+            const zPct = Number(z.total_capacity) > 0
+                ? Math.round((Number(z.total_utilisation) / Number(z.total_capacity)) * 100)
+                : 0;
+            const zSprite = createTextSprite(
+                z.zone_name,
+                `${z.zone_code} · ${z.location_count} bins · ${zPct}% utilised`,
+                z.color_hex,
+                "zone"
+            );
+            zSprite.position.set(zx, 6.9, zz - zd / 2 + 0.6);
+            zSprite.userData = { zone_id: z.zone_id, baseX: zx, baseZ: zz };
+            threeScene.add(zSprite);
+            zoneLabelSprites.push(zSprite);
 
             const zLocs = locsByZone[z.zone_id] || [];
             const cols = Math.max(1, Math.ceil(Math.sqrt(zLocs.length)));
@@ -273,17 +386,43 @@
                 const rows = Math.max(1, Math.ceil(zLocs.length / cols));
                 const lx = zx - zw / 2 + ((col + 0.5) / cols) * zw;
                 const lz = zz - zd / 2 + ((row + 0.5) / rows) * zd;
-                const pct = Number(loc.storage_capacity) > 0 ? Math.min(1, Number(loc.current_utilisation) / Number(loc.storage_capacity)) : 0;
+                const pctFloat = Number(loc.storage_capacity) > 0
+                    ? (Number(loc.current_utilisation) / Number(loc.storage_capacity))
+                    : 0;
+                const pct = Math.min(1, pctFloat);
+                const pctRound = Math.round(pctFloat * 100);
                 const h = 1.1 + pct * 4.2;
+                const colorHex = locStatusColor(loc);
 
                 const mesh = new THREE.Mesh(
                     new THREE.BoxGeometry(Math.min(2.6, (zw / cols) * 0.72), h, Math.min(2.2, (zd / rows) * 0.72)),
-                    new THREE.MeshStandardMaterial({ color: locStatusColor(loc), roughness: 0.45, metalness: 0.1 })
+                    new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.45, metalness: 0.1 })
                 );
                 mesh.position.set(lx, h / 2 + 0.16, lz);
-                mesh.userData = { location_id: loc.location_id, location_code: loc.location_code, zone_id: loc.zone_id, baseX: lx, baseZ: lz };
+                mesh.userData = {
+                    location_id: loc.location_id,
+                    location_code: loc.location_code,
+                    zone_id: loc.zone_id,
+                    zone_name: loc.zone_name,
+                    status: loc.status,
+                    used: loc.current_utilisation,
+                    cap: loc.storage_capacity,
+                    pct: pctRound,
+                    baseX: lx,
+                    baseZ: lz,
+                };
                 threeScene.add(mesh);
                 threeMeshes.push(mesh);
+
+                // Floating bin label directly above every 3D rack/bin
+                const statusTag = loc.status === "Blocked" || loc.status === "Maintenance"
+                    ? loc.status
+                    : `${SiwmsApp.formatQty(loc.current_utilisation)}/${SiwmsApp.formatQty(loc.storage_capacity)} (${pctRound}%)`;
+                const bSprite = createTextSprite(loc.location_code, statusTag, colorHex, "bin");
+                bSprite.position.set(lx, h + 1.05, lz);
+                bSprite.userData = { zone_id: loc.zone_id, location_id: loc.location_id };
+                threeScene.add(bSprite);
+                binLabelSprites.push(bSprite);
             });
         });
 
@@ -291,30 +430,61 @@
             threeCamera.position.x = cameraState.targetX + cameraState.radius * Math.sin(cameraState.phi) * Math.cos(cameraState.theta);
             threeCamera.position.y = cameraState.radius * Math.cos(cameraState.phi);
             threeCamera.position.z = cameraState.targetZ + cameraState.radius * Math.sin(cameraState.phi) * Math.sin(cameraState.theta);
-            threeCamera.lookAt(cameraState.targetX, 1, cameraState.targetZ);
+            threeCamera.lookAt(cameraState.targetX, 1.5, cameraState.targetZ);
         }
         updateCam();
 
         let dragging = false, prevX = 0, prevY = 0, moved = 0;
         const dom = threeRenderer.domElement;
+        const raycaster = new THREE.Raycaster();
+
         dom.addEventListener("pointerdown", (e) => { dragging = true; prevX = e.clientX; prevY = e.clientY; moved = 0; });
         window.addEventListener("pointerup", () => { dragging = false; });
         window.addEventListener("pointermove", (e) => {
-            if (!dragging) return;
-            const dx = e.clientX - prevX, dy = e.clientY - prevY;
-            moved += Math.abs(dx) + Math.abs(dy);
-            prevX = e.clientX; prevY = e.clientY;
-            cameraState.theta += dx * 0.008;
-            cameraState.phi = Math.max(0.25, Math.min(1.45, cameraState.phi - dy * 0.008));
-            updateCam();
+            if (dragging) {
+                const dx = e.clientX - prevX, dy = e.clientY - prevY;
+                moved += Math.abs(dx) + Math.abs(dy);
+                prevX = e.clientX; prevY = e.clientY;
+                cameraState.theta += dx * 0.008;
+                cameraState.phi = Math.max(0.25, Math.min(1.45, cameraState.phi - dy * 0.008));
+                updateCam();
+                tooltip.style.display = "none";
+                return;
+            }
         });
+
+        dom.addEventListener("pointermove", (e) => {
+            if (dragging) return;
+            const rect = dom.getBoundingClientRect();
+            const mouse = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+            raycaster.setFromCamera(mouse, threeCamera);
+            const hits = raycaster.intersectObjects(threeMeshes);
+            if (hits.length) {
+                const d = hits[0].object.userData;
+                dom.style.cursor = "pointer";
+                tooltip.innerHTML = `
+                    <div style="font-weight:700">${SiwmsApp.escapeHtml(d.location_code)}</div>
+                    <div style="color:#CBD5E1;font-size:11px">${SiwmsApp.escapeHtml(d.zone_name)}</div>
+                    <div style="margin-top:4px;font-variant-numeric:tabular-nums">Used: <strong>${SiwmsApp.formatQty(d.used)} / ${SiwmsApp.formatQty(d.cap)}</strong> (${d.pct}%) &middot; ${SiwmsApp.escapeHtml(d.status)}</div>
+                    <div style="color:#93C5FD;font-size:11px;margin-top:2px">Click to inspect live MySQL stock</div>
+                `;
+                tooltip.style.left = Math.min(rect.width - 265, Math.max(10, e.clientX - rect.left + 14)) + "px";
+                tooltip.style.top = Math.max(10, e.clientY - rect.top - 12) + "px";
+                tooltip.style.display = "block";
+            } else {
+                dom.style.cursor = "grab";
+                tooltip.style.display = "none";
+            }
+        });
+
+        dom.addEventListener("pointerleave", () => { tooltip.style.display = "none"; });
+
         dom.addEventListener("wheel", (e) => {
             e.preventDefault();
-            cameraState.radius = Math.max(16, Math.min(95, cameraState.radius + e.deltaY * 0.04));
+            cameraState.radius = Math.max(14, Math.min(95, cameraState.radius + e.deltaY * 0.04));
             updateCam();
         }, { passive: false });
 
-        const raycaster = new THREE.Raycaster();
         dom.addEventListener("click", (e) => {
             if (moved > 8) return;
             const rect = dom.getBoundingClientRect();
@@ -329,22 +499,65 @@
             }
         });
 
+        function applyLabelVisibility(focusZoneId = 0) {
+            zoneLabelSprites.forEach((s) => {
+                s.visible = showZoneLabels;
+                s.material.opacity = (!focusZoneId || Number(s.userData.zone_id) === focusZoneId) ? 1 : 0.25;
+            });
+            binLabelSprites.forEach((s) => {
+                s.visible = showBinLabels;
+                s.material.opacity = (!focusZoneId || Number(s.userData.zone_id) === focusZoneId) ? 1 : 0.2;
+            });
+        }
+
+        document.getElementById("btn-3d-toggle-zone-labels")?.addEventListener("click", (e) => {
+            showZoneLabels = !showZoneLabels;
+            e.currentTarget.textContent = "Zone Labels: " + (showZoneLabels ? "ON" : "OFF");
+            e.currentTarget.setAttribute("aria-pressed", String(showZoneLabels));
+            e.currentTarget.classList.toggle("dash-btn--accent", showZoneLabels);
+            applyLabelVisibility(Number(document.getElementById("wh-3d-zone-focus")?.value || 0));
+        });
+
+        document.getElementById("btn-3d-toggle-bin-labels")?.addEventListener("click", (e) => {
+            showBinLabels = !showBinLabels;
+            e.currentTarget.textContent = "Bin Labels: " + (showBinLabels ? "ON" : "OFF");
+            e.currentTarget.setAttribute("aria-pressed", String(showBinLabels));
+            e.currentTarget.classList.toggle("dash-btn--accent", showBinLabels);
+            applyLabelVisibility(Number(document.getElementById("wh-3d-zone-focus")?.value || 0));
+        });
+
         document.getElementById("wh-3d-zone-focus")?.addEventListener("change", (e) => {
             const zid = Number(e.target.value || 0);
             const match = threeMeshes.filter((m) => !zid || Number(m.userData.zone_id) === zid);
             threeMeshes.forEach((m) => { m.material.opacity = (!zid || Number(m.userData.zone_id) === zid) ? 1 : 0.25; m.material.transparent = true; });
+            applyLabelVisibility(zid);
             if (zid && match.length) {
-                cameraState.targetX = match[0].userData.baseX;
-                cameraState.targetZ = match[0].userData.baseZ;
-                cameraState.radius = 24;
+                const avgX = match.reduce((a, m) => a + m.userData.baseX, 0) / match.length;
+                const avgZ = match.reduce((a, m) => a + m.userData.baseZ, 0) / match.length;
+                cameraState.targetX = avgX;
+                cameraState.targetZ = avgZ;
+                cameraState.radius = 22;
+                updateCam();
+            } else if (!zid) {
+                cameraState = { theta: 0.72, phi: 0.92, radius: 52, targetX: 0, targetZ: 0 };
                 updateCam();
             }
         });
 
         document.getElementById("btn-3d-reset")?.addEventListener("click", () => {
+            const sel = document.getElementById("wh-3d-zone-focus");
+            if (sel) sel.value = "";
             cameraState = { theta: 0.72, phi: 0.92, radius: 52, targetX: 0, targetZ: 0 };
             threeMeshes.forEach((m) => { m.material.opacity = 1; m.material.emissive.setHex(0x000000); });
+            applyLabelVisibility(0);
             updateCam();
+        });
+
+        window.addEventListener("resize", () => {
+            if (!host.clientWidth || !host.clientHeight) return;
+            threeCamera.aspect = host.clientWidth / host.clientHeight;
+            threeCamera.updateProjectionMatrix();
+            threeRenderer.setSize(host.clientWidth, host.clientHeight);
         });
 
         (function animate() {

@@ -13,7 +13,8 @@ requirePermission('admin.manage');
 $pageTitle = 'Administration';
 $pageSubtitle = 'Manage operator accounts, role-based access control permissions, and immutable security audit logs.';
 $activeNav = 'administration';
-$headerActions = '<button type="button" class="dash-btn dash-btn--primary" id="btn-add-user"><i data-lucide="user-plus" class="w-4 h-4"></i><span>Add User</span></button>';
+$headerActions = '<button type="button" class="dash-btn" data-open-modal="role-modal"><i data-lucide="shield-plus" class="w-4 h-4"></i><span>Add Role</span></button>'
+    . '<button type="button" class="dash-btn dash-btn--primary" id="btn-add-user"><i data-lucide="user-plus" class="w-4 h-4"></i><span>Add User</span></button>';
 
 require __DIR__ . '/../../includes/navbar.php';
 ?>
@@ -54,6 +55,21 @@ require __DIR__ . '/../../includes/navbar.php';
         </table>
     </div>
 </section>
+
+<div class="siwms-modal-backdrop" id="role-modal" hidden>
+    <div class="siwms-modal siwms-modal--sm" role="dialog" aria-modal="true">
+        <div class="siwms-modal-head"><h2 class="bui-tray-title">Add Custom Role</h2><button type="button" class="siwms-modal-close" data-close-modal="role-modal">&times;</button></div>
+        <form id="role-form" class="flex flex-col gap-3">
+            <div class="siwms-field"><label class="siwms-label">Role Name *</label><input class="dash-input" name="role_name" required placeholder="e.g. Fleet Manager"></div>
+            <div class="siwms-field"><label class="siwms-label">Role Code</label><input class="dash-input" name="role_code" placeholder="e.g. FLEET_MGR"></div>
+            <div class="siwms-field"><label class="siwms-label">Description</label><textarea class="dash-textarea" name="description" placeholder="Responsibilities for this role"></textarea></div>
+            <div class="siwms-modal-foot">
+                <button type="button" class="dash-btn" data-close-modal="role-modal">Cancel</button>
+                <button type="submit" class="dash-btn dash-btn--primary">Create Role</button>
+            </div>
+        </form>
+    </div>
+</div>
 
 <div class="siwms-modal-backdrop" id="user-modal" hidden>
     <div class="siwms-modal" role="dialog" aria-modal="true">
@@ -171,6 +187,24 @@ document.addEventListener("DOMContentLoaded", () => {
         document.getElementById("uf-pass").value = "";
         document.getElementById("uf-active").checked = Number(u.is_active) === 1;
         SiwmsApp.openModal("user-modal");
+    });
+
+    document.getElementById("role-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const body = Object.fromEntries(new FormData(e.target).entries());
+        body.action = "create_role";
+        try {
+            const res = await SiwmsApp.api("api/administration/index.php", { method: "POST", body });
+            SiwmsApp.notify("success", "Role created", res.message);
+            SiwmsApp.closeModal("role-modal");
+            e.target.reset();
+            document.getElementById("admin-role-select").innerHTML = "";
+            await loadAdmin();
+            if (res.data && res.data.role_id) {
+                document.getElementById("admin-role-select").value = res.data.role_id;
+                renderPerms();
+            }
+        } catch (err) { SiwmsApp.notify("error", "Error", err.message); }
     });
 
     document.getElementById("user-form").addEventListener("submit", async (e) => {

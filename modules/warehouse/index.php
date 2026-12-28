@@ -65,16 +65,24 @@ require __DIR__ . '/../../includes/navbar.php';
     <div class="bui-tray-head">
         <div>
             <h2 class="bui-tray-title">Interactive 3D Warehouse Visualisation (Three.js)</h2>
-            <span class="bui-tray-sub">Drag to orbit &middot; Scroll to zoom &middot; Click any 3D rack/bin to inspect live MySQL stock</span>
+            <span class="bui-tray-sub">Drag to orbit &middot; Scroll to zoom &middot; Hover or click any labelled 3D rack/bin to inspect live MySQL stock</span>
         </div>
-        <div class="flex flex-wrap gap-2">
+        <div class="flex flex-wrap items-center gap-2">
             <select class="dash-select dash-select--inline" id="wh-3d-zone-focus"><option value="">All Zones (Overview)</option></select>
+            <button type="button" class="dash-btn dash-btn--sm dash-btn--accent" id="btn-3d-toggle-zone-labels" aria-pressed="true">Zone Labels: ON</button>
+            <button type="button" class="dash-btn dash-btn--sm dash-btn--accent" id="btn-3d-toggle-bin-labels" aria-pressed="true">Bin Labels: ON</button>
             <button type="button" class="dash-btn dash-btn--sm" id="btn-3d-reset">Reset Camera</button>
         </div>
     </div>
+    <div class="flex flex-wrap items-center gap-2 text-xs">
+        <span class="dash-status-pill dash-status-pill--success">Available (0%)</span>
+        <span class="dash-status-pill dash-status-pill--info">Partially Occupied (1&ndash;79%)</span>
+        <span class="dash-status-pill dash-status-pill--warning">Nearing Capacity (80&ndash;99%)</span>
+        <span class="dash-status-pill dash-status-pill--danger">Full / Blocked / Quarantine Hold</span>
+    </div>
     <div class="siwms-3d-stage" id="wh-3d-canvas"></div>
     <div class="bui-inner-card" id="wh-3d-inspector">
-        <span class="text-sm text-secondary">Click any 3D storage rack or dock bay above to inspect its real-time database contents.</span>
+        <span class="text-sm text-secondary">Click any labelled 3D storage rack or dock bay above to inspect its real-time database contents.</span>
     </div>
 </section>
 
