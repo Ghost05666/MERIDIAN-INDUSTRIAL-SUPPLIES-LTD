@@ -10,6 +10,7 @@ Instead of being a static marketing website or disconnected prototype, Meridian 
 
 ## Table of Contents
 
+0. [Technology Stack & Stack Deviation Notice](#technology-stack--stack-deviation-notice)
 1. [The Operational Flow — Explained Simply](#1-the-operational-flow--explained-simply)
 2. [How the Application Works Under the Hood](#2-how-the-application-works-under-the-hood)
 3. [User Roles & Permissions](#3-user-roles--permissions)
@@ -25,6 +26,25 @@ Instead of being a static marketing website or disconnected prototype, Meridian 
 9. [Running Automated Tests](#9-running-automated-tests)
 10. [Troubleshooting Common Issues (Every Platform)](#10-troubleshooting-common-issues-every-platform)
 11. [Glossary of All Abbreviations, Acronyms & Code Prefixes](#11-glossary-of-all-abbreviations-acronyms--code-prefixes)
+
+---
+
+## Technology Stack & Stack Deviation Notice
+
+> **Important Architectural Note:** While an earlier proposal/specification referenced a React + Vite + FastAPI + PostgreSQL 16 stack, **this implementation deliberately uses a native PHP + MySQL/MariaDB + HTML5/Tailwind CSS/Vanilla JS stack** to run directly on Apache/XAMPP with zero framework overhead, direct PDO transaction control, and out-of-the-box local deployment.
+
+### Implemented Stack vs. Originally Approved Stack
+
+| Layer | Originally Approved Stack | Actual Implemented Stack (Used in This Repository) |
+|---|---|---|
+| **Frontend** | React with JavaScript | **HTML5 + Vanilla JavaScript (ES6+)** with Fetch API, Chart.js, Lucide Icons, SVG (2D floor plan), Three.js (3D warehouse), and `html5-qrcode` |
+| **Build Tool** | Vite | **No bundler required to run** (optional Node.js/npm CLI for rebuilding Tailwind CSS via `package.json`) |
+| **Styling** | Plain CSS | **Tailwind CSS** (`assets/css/input.css` → precompiled `assets/css/output.css`) blended with OKLCH steel-neutral tokens (`assets/css/auth.css`, `assets/css/components.css`) |
+| **Backend** | Python with FastAPI | **Native PHP 8.2 / 8.3+ (PDO)** REST JSON API endpoints, PHP Sessions, `password_hash()` / `password_verify()`, RBAC, and CSRF protection |
+| **Database** | PostgreSQL 16 | **MySQL 8.0+ / MariaDB 10.4+ (InnoDB)** with 38 relational tables, foreign keys, `CHECK` constraints, and ACID transactions |
+| **Web Server / Runtime** | Uvicorn / Node dev server | **Apache HTTP Server (XAMPP / LAMP)** with `.htaccess` security rules and `mod_rewrite` |
+
+All setup instructions, database scripts (`database/schema.sql`, `database/seed.sql`), API endpoints (`api/`), and automated tests (`tests/run_tests.php`) in this repository target the **actual implemented PHP + MySQL/MariaDB + Vanilla JS stack**.
 
 ---
 
