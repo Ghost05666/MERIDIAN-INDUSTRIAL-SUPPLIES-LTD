@@ -11,9 +11,9 @@ require_once __DIR__ . '/../../includes/qrcode.php';
 requireApiPermission('warehouse.view');
 
 $code = strtoupper(trim((string) ($_GET['code'] ?? '')));
-if ($code === '') {
+if ($code === '' || preg_match('/^[A-Z0-9_-]{2,50}$/', $code) !== 1) {
     http_response_code(400);
-    echo 'Missing location code.';
+    echo 'Invalid location code format.';
     exit;
 }
 

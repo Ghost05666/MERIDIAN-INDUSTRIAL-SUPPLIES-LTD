@@ -191,5 +191,5 @@ try {
         'alerts'              => $alerts,
     ]);
 } catch (Throwable $e) {
-    jsonResponse(false, 'Failed to load dashboard data: ' . $e->getMessage(), null, 500);
+    handleApiException($e, 'Failed to load dashboard telemetry.');
 }

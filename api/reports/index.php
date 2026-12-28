@@ -180,7 +180,7 @@ try {
         foreach ($rows as $r) {
             $line = [];
             foreach (array_keys($columns) as $key) {
-                $line[] = $r[$key] ?? '';
+                $line[] = sanitizeCsvCell($r[$key] ?? '');
             }
             fputcsv($out, $line);
         }
@@ -197,5 +197,5 @@ try {
         'products'   => $pdo->query('SELECT product_id, sku, product_name FROM products ORDER BY product_name')->fetchAll(),
     ]);
 } catch (Throwable $e) {
-    jsonResponse(false, $e->getMessage(), null, 500);
+    handleApiException($e, 'Failed to generate report.');
 }

@@ -66,6 +66,10 @@ try {
             }
 
             if ($uid > 0) {
+                // Prevent administrators from deactivating or demoting their own active account
+                if ($uid === (int) $user['user_id'] && (empty($data['is_active']) || $roleId !== (int) $user['role_id'])) {
+                    jsonResponse(false, 'You cannot deactivate your own account or change your own administrator role.', null, 422);
+                }
                 $sql = 'UPDATE users SET role_id = :rid, username = :un, email = :em, full_name = :fn, phone = :ph, department = :dept, is_active = :act';
                 $params = [
                     'rid'  => $roleId,
@@ -78,8 +82,9 @@ try {
                     'uid'  => $uid,
                 ];
                 if ($password !== '') {
-                    if (strlen($password) < 8) {
-                        jsonResponse(false, 'Password must be at least 8 characters.', null, 422);
+                    $pwErr = validatePasswordStrength($password);
+                    if ($pwErr !== null) {
+                        jsonResponse(false, $pwErr, null, 422);
                     }
                     $sql .= ', password_hash = :phash';
                     $params['phash'] = password_hash($password, PASSWORD_BCRYPT);
@@ -90,8 +95,9 @@ try {
                 jsonResponse(true, 'User account updated.');
             }
 
-            if (strlen($password) < 8) {
-                jsonResponse(false, 'New user password must be at least 8 characters.', null, 422);
+            $pwErr = validatePasswordStrength($password);
+            if ($pwErr !== null) {
+                jsonResponse(false, $pwErr, null, 422);
             }
             $ins = $pdo->prepare(
                 'INSERT INTO users (role_id, username, email, full_name, phone, department, password_hash, is_active)
@@ -137,6 +143,12 @@ try {
             if ($roleId <= 0) {
                 jsonResponse(false, 'Valid role ID is required.', null, 422);
             }
+            if ($roleId === 1) {
+                $adminPermId = (int) $pdo->query('SELECT permission_id FROM permissions WHERE permission_key = "admin.manage" LIMIT 1')->fetchColumn();
+                if ($adminPermId > 0 && !in_array($adminPermId, $permIds, true)) {
+                    $permIds[] = $adminPermId;
+                }
+            }
 
             dbTransaction(function (PDO $db) use ($roleId, $permIds, $user): void {
                 $db->prepare('DELETE FROM role_permissions WHERE role_id = :rid')->execute(['rid' => $roleId]);
@@ -157,5 +169,5 @@ try {
 
     jsonResponse(false, 'Method not allowed.', null, 405);
 } catch (Throwable $e) {
-    jsonResponse(false, $e->getMessage(), null, 500);
+    handleApiException($e, 'Administration request failed.');
 }

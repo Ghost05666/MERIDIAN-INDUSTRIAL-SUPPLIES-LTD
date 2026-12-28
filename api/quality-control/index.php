@@ -195,7 +195,9 @@ try {
                ->execute(['q' => $inspectedQty, 'id' => $grnItemId]);
 
             $grnId = (int) $item['grn_id'];
-            $left = (float) $db->query("SELECT COALESCE(SUM(delivered_qty - inspected_qty), 0) FROM goods_receipt_items WHERE grn_id = {$grnId}")->fetchColumn();
+            $leftStmt = $db->prepare('SELECT COALESCE(SUM(delivered_qty - inspected_qty), 0) FROM goods_receipt_items WHERE grn_id = :id');
+            $leftStmt->execute(['id' => $grnId]);
+            $left = (float) $leftStmt->fetchColumn();
             $newGrnStatus = $left <= 0.0001 ? 'Inspected' : 'Partially Inspected';
             $db->prepare('UPDATE goods_receipts SET status = :st WHERE grn_id = :id')->execute(['st' => $newGrnStatus, 'id' => $grnId]);
 
@@ -209,5 +211,5 @@ try {
 
     jsonResponse(false, 'Method not allowed.', null, 405);
 } catch (Throwable $e) {
-    jsonResponse(false, $e->getMessage(), null, 500);
+    handleApiException($e, 'Failed to process quality inspection.');
 }

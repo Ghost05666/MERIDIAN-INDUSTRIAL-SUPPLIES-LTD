@@ -514,6 +514,21 @@ function handleSecureUpload(array $file, string $subFolder, array $allowedMimes,
         throw new RuntimeException('Unsupported file type: ' . $mime);
     }
 
+    // Verify genuine binary signatures (prevents polyglot PHP/HTML scripts disguised as images/PDFs)
+    if (str_starts_with($mime, 'image/')) {
+        $imgInfo = @getimagesize($tmpPath);
+        if ($imgInfo === false || ($imgInfo[0] ?? 0) < 1 || ($imgInfo[1] ?? 0) < 1) {
+            throw new RuntimeException('Uploaded file is not a valid image.');
+        }
+    } elseif ($mime === 'application/pdf') {
+        $fh = @fopen($tmpPath, 'rb');
+        $magic = $fh ? fread($fh, 5) : '';
+        if ($fh) fclose($fh);
+        if ($magic !== '%PDF-') {
+            throw new RuntimeException('Uploaded file is not a valid PDF document.');
+        }
+    }
+
     $ext = $allowedMimes[$mime];
     $dir = SIWMS_ROOT . '/storage/' . trim($subFolder, '/');
     if (!is_dir($dir)) {

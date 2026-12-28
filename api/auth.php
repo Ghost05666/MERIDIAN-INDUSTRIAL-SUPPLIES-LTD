@@ -38,6 +38,14 @@ if ($action === 'logout') {
 }
 
 if ($action === 'forgot_password') {
+    $rlKey = 'forgot:' . getClientIp();
+    $rl = checkRateLimit($rlKey, 5, 900);
+    if (!$rl['allowed']) {
+        header('Retry-After: ' . $rl['retry_after']);
+        jsonResponse(false, 'Too many password reset requests. Please wait ' . ceil($rl['retry_after'] / 60) . ' minute(s) before trying again.', null, 429);
+    }
+    recordRateLimitHit($rlKey, 900);
+
     $email = trim((string) ($data['email'] ?? ''));
     if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
         jsonResponse(false, 'Please enter a valid work email address.', ['field' => 'email'], 422);
@@ -78,6 +86,17 @@ if ($password === '') {
     jsonResponse(false, 'Please enter your password.', ['field' => 'password'], 422);
 }
 
+$loginBucket = 'login:' . getClientIp() . ':' . strtolower($identifier);
+$rl = checkRateLimit($loginBucket, 5, 900);
+if (!$rl['allowed']) {
+    try {
+        logAudit(getDbConnection(), null, 'LOGIN_RATE_LIMITED', 'auth', 'user', null, 'Rate limited login for ' . $identifier);
+    } catch (Throwable $e) {
+    }
+    header('Retry-After: ' . $rl['retry_after']);
+    jsonResponse(false, 'Too many failed login attempts. Please wait ' . ceil($rl['retry_after'] / 60) . ' minute(s) and try again.', ['field' => 'password'], 429);
+}
+
 try {
     $pdo = getDbConnection();
     $stmt = $pdo->prepare(
@@ -92,14 +111,17 @@ try {
     $user = $stmt->fetch();
 
     if (!$user || (int) $user['is_active'] !== 1) {
+        recordRateLimitHit($loginBucket, 900);
         jsonResponse(false, 'Invalid credentials or inactive account.', ['field' => 'email'], 401);
     }
 
     if (!password_verify($password, (string) $user['password_hash'])) {
+        recordRateLimitHit($loginBucket, 900);
         logAudit($pdo, (int) $user['user_id'], 'LOGIN_FAILED', 'auth', 'user', (int) $user['user_id'], 'Incorrect password attempt.');
         jsonResponse(false, 'Invalid credentials. Please check your password.', ['field' => 'password'], 401);
     }
 
+    clearRateLimit($loginBucket);
     loginUser($user, $rememberMe);
     logAudit($pdo, (int) $user['user_id'], 'USER_LOGIN', 'auth', 'user', (int) $user['user_id'], 'Signed in as ' . $user['role_name']);
 

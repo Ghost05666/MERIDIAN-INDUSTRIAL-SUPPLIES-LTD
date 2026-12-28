@@ -318,5 +318,5 @@ try {
 
     jsonResponse(false, 'Method not allowed.', null, 405);
 } catch (Throwable $e) {
-    jsonResponse(false, $e->getMessage(), null, 500);
+    handleApiException($e, 'Production request failed.');
 }

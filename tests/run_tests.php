@@ -56,8 +56,28 @@ $seedSql = file_get_contents(__DIR__ . '/../database/seed.sql') ?: '';
 assertTrue(!preg_match("/'Z0[1-9]'|'Z10'/", $seedSql), 'database/seed.sql contains zero generic Z01-Z10 zone codes');
 assertTrue(str_contains($seedSql, 'Receiving & Unloading Area') && str_contains($seedSql, 'Returns & Quarantine Area'), 'database/seed.sql seeds all approved descriptive zone names');
 
-// 2. Live Database & Business Rule Integration Tests (when MySQL is running)
-echo "\n2. Live MySQL Integration & Business Rule Tests\n";
+// 1b. Security Hardening Checks
+echo "\n2. Security Hardening Verification\n";
+assertTrue(sanitizeCsvCell('=CMD|"/C calc"!A0') === "'=CMD|\"/C calc\"!A0", 'CSV formula injection sanitizer neutralises leading "=" payloads');
+assertTrue(sanitizeCsvCell('Steel Sheet') === 'Steel Sheet', 'CSV sanitizer preserves normal text unchanged');
+assertTrue(validatePasswordStrength('short') !== null && validatePasswordStrength('Meridian@2026') === null, 'Password strength validator enforces length and alphanumeric policy');
+
+$rlTestKey = 'test-bucket-' . bin2hex(random_bytes(4));
+clearRateLimit($rlTestKey);
+recordRateLimitHit($rlTestKey, 60);
+recordRateLimitHit($rlTestKey, 60);
+assertTrue(checkRateLimit($rlTestKey, 2, 60)['allowed'] === false, 'Brute-force rate limiter blocks after max attempts');
+clearRateLimit($rlTestKey);
+assertTrue(checkRateLimit($rlTestKey, 2, 60)['allowed'] === true, 'Rate limiter clears cleanly after reset');
+
+$rootHtaccess = file_get_contents(__DIR__ . '/../.htaccess') ?: '';
+assertTrue(str_contains($rootHtaccess, 'Options -Indexes') && str_contains($rootHtaccess, 'config|includes|database|tests'), 'Root .htaccess disables directory listing and blocks internal directories');
+
+$storageHtaccess = file_get_contents(__DIR__ . '/../storage/.htaccess') ?: '';
+assertTrue(str_contains($storageHtaccess, 'php_flag engine off') && str_contains($storageHtaccess, 'Require all denied'), 'storage/.htaccess disables PHP script execution in upload directories');
+
+// 3. Live Database & Business Rule Integration Tests (when MySQL is running)
+echo "\n3. Live MySQL Integration & Business Rule Tests\n";
 try {
     $pdo = getDbConnection();
     $tables = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);

@@ -186,7 +186,9 @@ try {
             }
 
             // Update PO status (Partially Received vs Fully Received)
-            $openRemaining = (float) $db->query("SELECT COALESCE(SUM(ordered_qty - received_qty), 0) FROM purchase_order_items WHERE po_id = {$poId}")->fetchColumn();
+            $remStmt = $db->prepare('SELECT COALESCE(SUM(ordered_qty - received_qty), 0) FROM purchase_order_items WHERE po_id = :id');
+            $remStmt->execute(['id' => $poId]);
+            $openRemaining = (float) $remStmt->fetchColumn();
             $newPoStatus = $openRemaining <= 0.0001 ? 'Fully Received' : 'Partially Received';
             $db->prepare('UPDATE purchase_orders SET status = :st WHERE po_id = :id')->execute(['st' => $newPoStatus, 'id' => $poId]);
 
@@ -209,5 +211,5 @@ try {
 
     jsonResponse(false, 'Method not allowed.', null, 405);
 } catch (Throwable $e) {
-    jsonResponse(false, $e->getMessage(), null, 500);
+    handleApiException($e, 'Failed to process goods receipt.');
 }

@@ -36,7 +36,7 @@ if (($data['action'] ?? '') === 'mark_delivered') {
         });
         jsonResponse(true, 'Shipment marked as Delivered.');
     } catch (Throwable $e) {
-        jsonResponse(false, $e->getMessage(), null, 500);
+        handleApiException($e, 'Failed to confirm delivery.');
     }
 }
 
@@ -132,5 +132,5 @@ try {
 
     jsonResponse(true, 'Dispatch ' . $res['dispatch_ref'] . ' confirmed and inventory deducted.', $res, 201);
 } catch (Throwable $e) {
-    jsonResponse(false, $e->getMessage(), null, 500);
+    handleApiException($e, 'Dispatch confirmation failed.');
 }

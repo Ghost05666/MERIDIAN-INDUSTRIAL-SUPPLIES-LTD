@@ -34,6 +34,13 @@ if (!defined('SIWMS_TIMEZONE')) {
 
 date_default_timezone_set(SIWMS_TIMEZONE);
 
+// Prevent raw PHP errors/stack traces from leaking to end-users
+ini_set('display_errors', '0');
+ini_set('log_errors', '1');
+
+require_once SIWMS_ROOT . '/includes/security.php';
+sendSecurityHeaders();
+
 /**
  * Ten approved descriptive warehouse zones (short internal codes only).
  */

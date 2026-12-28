@@ -14,6 +14,11 @@ function startSiwmsSession(): void
         return;
     }
 
+    // Prevent session fixation & URL-based session IDs
+    ini_set('session.use_strict_mode', '1');
+    ini_set('session.use_only_cookies', '1');
+    ini_set('session.cookie_httponly', '1');
+
     $isHttps = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
     session_name('SIWMS_SESSION');
     session_set_cookie_params([
@@ -24,6 +29,28 @@ function startSiwmsSession(): void
         'samesite' => 'Lax',
     ]);
     session_start();
+
+    // Enforce 30-minute idle timeout and User-Agent binding for signed-in sessions
+    $now = time();
+    $idleLimit = 1800;
+    if (isset($_SESSION['siwms_user'])) {
+        $lastSeen = (int) ($_SESSION['siwms_last_activity'] ?? $now);
+        $uaHash   = hash('sha256', (string) ($_SERVER['HTTP_USER_AGENT'] ?? ''));
+        $savedUa  = (string) ($_SESSION['siwms_ua_hash'] ?? '');
+
+        if (($now - $lastSeen) > $idleLimit || ($savedUa !== '' && !hash_equals($savedUa, $uaHash))) {
+            $_SESSION = [];
+            session_regenerate_id(true);
+        } else {
+            $_SESSION['siwms_last_activity'] = $now;
+            // Rotate session ID every 15 minutes to reduce session hijacking window
+            $rotatedAt = (int) ($_SESSION['siwms_rotated_at'] ?? $now);
+            if (($now - $rotatedAt) > 900) {
+                session_regenerate_id(true);
+                $_SESSION['siwms_rotated_at'] = $now;
+            }
+        }
+    }
 
     if (empty($_SESSION['siwms_csrf_token'])) {
         $_SESSION['siwms_csrf_token'] = bin2hex(random_bytes(32));
@@ -81,6 +108,9 @@ function loginUser(array $user, bool $rememberMe = false): void
     startSiwmsSession();
     session_regenerate_id(true);
     $_SESSION['siwms_csrf_token'] = bin2hex(random_bytes(32));
+    $_SESSION['siwms_last_activity'] = time();
+    $_SESSION['siwms_rotated_at'] = time();
+    $_SESSION['siwms_ua_hash'] = hash('sha256', (string) ($_SERVER['HTTP_USER_AGENT'] ?? ''));
 
     if ($rememberMe) {
         $params = session_get_cookie_params();

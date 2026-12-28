@@ -1,5 +1,8 @@
-# Protect environment and local override files from direct HTTP access
-<FilesMatch "^(\.env(\..+)?|.*\.local\.php|composer\.(json|lock)|package(-lock)?\.json)$">
+# Disable directory listings across the entire application
+Options -Indexes
+
+# Block direct HTTP access to sensitive dotfiles, configs, docs, SQL dumps, and manifests
+<FilesMatch "^(\.env(\..+)?|\.git.*|.*\.local\.php|.*\.sql|.*\.md|.*\.log|.*\.bak|composer\.(json|lock)|package(-lock)?\.json)$">
     Require all denied
 </FilesMatch>
 
@@ -8,5 +11,18 @@ DirectoryIndex index.php
 <IfModule mod_rewrite.c>
     RewriteEngine On
     RewriteBase /MERIDIAN-INDUSTRIAL-SUPPLIES-LTD/
+
+    # Block direct web access to internal PHP libraries, DB scripts, tests, and Git metadata
+    RewriteRule ^(config|includes|database|tests|\.git)(/.*)?$ - [F,L]
+
+    # Map favicon
     RewriteRule ^favicon\.ico$ assets/images/favicon.svg [R=302,L]
+</IfModule>
+
+<IfModule mod_headers.c>
+    Header always set X-Frame-Options "DENY"
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set X-Permitted-Cross-Domain-Policies "none"
+    Header unset X-Powered-By
 </IfModule>
