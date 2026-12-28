@@ -1,0 +1,37 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * Meridian SIWMS — Tailwind CSS Input Source
+ * Blends design.md (OKLCH steel neutrals, Plus Jakarta Sans, two-tier recessed-tray depth,
+ * Apple HIG whitespace, concentric radii, and 44px button ergonomics) with enterprise navy accents.
+ */
+@layer base {
+  :root {
+    --dash-canvas: oklch(99.8% 0.001 250);
+    --dash-tray: oklch(96.6% 0.005 248);
+    --dash-tray-strong: oklch(93.8% 0.007 248);
+    --dash-inner: oklch(100% 0 0);
+    --dash-border: oklch(91.5% 0.008 248);
+    --dash-border-strong: oklch(85.5% 0.012 248);
+    --dash-text-primary: oklch(19% 0.024 252);
+    --dash-text-secondary: oklch(42% 0.018 250);
+    --dash-text-muted: oklch(52% 0.014 250);
+    --dash-accent: oklch(20% 0.028 252);
+    --dash-accent-hover: oklch(26% 0.032 252);
+    --dash-accent-ink: oklch(98.5% 0.004 250);
+    --dash-focus: oklch(48% 0.14 250);
+    --dash-indigo: #1D4ED8;
+    --dash-indigo-bright: #484AE0;
+    --dash-indigo-tint: #EEF2FF;
+    --dash-success: oklch(44% 0.13 160);
+    --dash-success-bg: oklch(96% 0.025 160);
+    --dash-warn: #9A3412;
+    --dash-warn-bg: #FEF3C7;
+    --dash-error: oklch(50% 0.2 25);
+    --dash-error-bg: oklch(97% 0.018 25);
+    --dash-shadow-card: 0 1px 2px 0 oklch(19% 0.024 252 / 0.05), 0 0 0 1px oklch(19% 0.024 252 / 0.04);
+    --dash-shadow-sidebar: 0 1px 12px 0 oklch(19% 0.024 252 / 0.04), 0 0 0 1px oklch(19% 0.024 252 / 0.06);
+  }
+}

@@ -1,160 +1,116 @@
 <?php
 /**
- * Meridian SIWMS - Authentication API Endpoint
- *
- * Layer: Backend / JSON API
- *
- * Purpose:
- * Handles operator login, password recovery requests, and session sign-out
- * backed by SIWMS_database.users and SIWMS_database.roles.
+ * Meridian SIWMS - Authentication REST API Endpoint
+ * Supports login (username or email), forgot-password token generation, and logout
+ * with CSRF verification, bcrypt password_verify, and audit logging.
  */
 
 declare(strict_types=1);
 
-require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/auth.php';
-
-/**
- * Emits a JSON response and terminates execution.
- */
-function respondJson(int $statusCode, array $payload): void
-{
-    http_response_code($statusCode);
-    header('Content-Type: application/json; charset=utf-8');
-    echo json_encode($payload, JSON_UNESCAPED_SLASHES);
-    exit;
-}
+require_once __DIR__ . '/../includes/functions.php';
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && ($_GET['action'] ?? '') === 'logout') {
     logoutUser();
-    header('Location: ../auth/login.php');
+    header('Location: ' . appUrl('login.php'));
     exit;
 }
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    respondJson(405, [
-        'success' => false,
-        'message' => 'Method not allowed.',
-    ]);
+    jsonResponse(false, 'Method not allowed.', null, 405);
 }
 
-$rawBody = file_get_contents('php://input');
-$data = is_string($rawBody) && trim($rawBody) !== ''
-    ? json_decode($rawBody, true)
-    : $_POST;
-
-if (!is_array($data)) {
-    respondJson(400, [
-        'success' => false,
-        'message' => 'Invalid authentication request payload.',
-    ]);
-}
+$data = readJsonInput();
+requireCsrfToken($data);
 
 $action = (string) ($data['action'] ?? 'login');
 
 if ($action === 'logout') {
+    $u = getCurrentUser();
+    if ($u !== null) {
+        try {
+            logAudit(getDbConnection(), (int) $u['user_id'], 'USER_LOGOUT', 'auth', 'user', (int) $u['user_id'], 'API sign out.');
+        } catch (Throwable $e) {
+        }
+    }
     logoutUser();
-    respondJson(200, [
-        'success' => true,
-        'redirect' => '../auth/login.php',
-        'message' => 'Signed out successfully.',
-    ]);
+    jsonResponse(true, 'Signed out successfully.', ['redirect' => appUrl('login.php')]);
 }
 
 if ($action === 'forgot_password') {
     $email = trim((string) ($data['email'] ?? ''));
     if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-        respondJson(422, [
-            'success' => false,
-            'field' => 'email',
-            'message' => 'Please enter a valid work email address.',
-        ]);
+        jsonResponse(false, 'Please enter a valid work email address.', ['field' => 'email'], 422);
     }
 
-    respondJson(200, [
-        'success' => true,
-        'message' => 'If an active WH1 account matches ' . $email . ', recovery instructions have been queued.',
-    ]);
+    try {
+        $pdo = getDbConnection();
+        $stmt = $pdo->prepare('SELECT user_id FROM users WHERE email = :email AND is_active = 1 LIMIT 1');
+        $stmt->execute(['email' => $email]);
+        $uid = $stmt->fetchColumn();
+        if ($uid !== false) {
+            $token = bin2hex(random_bytes(24));
+            $upd = $pdo->prepare(
+                'UPDATE users SET reset_token = :tok, reset_token_expires_at = DATE_ADD(NOW(), INTERVAL 1 HOUR) WHERE user_id = :uid'
+            );
+            $upd->execute(['tok' => hash('sha256', $token), 'uid' => (int) $uid]);
+            logAudit($pdo, (int) $uid, 'PASSWORD_RESET_REQUESTED', 'auth', 'user', (int) $uid, 'Password reset token generated.');
+        }
+    } catch (Throwable $e) {
+        // Never leak internal account state
+    }
+
+    jsonResponse(true, 'If an active Meridian SIWMS account matches ' . $email . ', recovery instructions have been queued.');
 }
 
 if ($action !== 'login') {
-    respondJson(400, [
-        'success' => false,
-        'message' => 'Unsupported authentication action.',
-    ]);
+    jsonResponse(false, 'Unsupported authentication action.', null, 400);
 }
 
-$identifier = trim((string) ($data['email'] ?? ''));
-$password = (string) ($data['password'] ?? '');
+$identifier = trim((string) ($data['email'] ?? $data['username'] ?? ''));
+$password   = (string) ($data['password'] ?? '');
 $rememberMe = !empty($data['remember_me']);
 
 if ($identifier === '') {
-    respondJson(422, [
-        'success' => false,
-        'field' => 'email',
-        'message' => 'Please enter your work email or username.',
-    ]);
+    jsonResponse(false, 'Please enter your username or work email.', ['field' => 'email'], 422);
 }
-
 if ($password === '') {
-    respondJson(422, [
-        'success' => false,
-        'field' => 'password',
-        'message' => 'Please enter your password.',
-    ]);
+    jsonResponse(false, 'Please enter your password.', ['field' => 'password'], 422);
 }
 
 try {
     $pdo = getDbConnection();
     $stmt = $pdo->prepare(
-        'SELECT u.user_id, u.role_id, u.username, u.full_name, u.password_hash, u.is_active, r.role_name
+        'SELECT u.user_id, u.role_id, u.username, u.email, u.full_name, u.password_hash, u.is_active,
+                r.role_code, r.role_name
          FROM users u
          INNER JOIN roles r ON r.role_id = u.role_id
-         WHERE u.username = :identifier
+         WHERE u.username = :id1 OR u.email = :id2
          LIMIT 1'
     );
-    $stmt->execute(['identifier' => $identifier]);
+    $stmt->execute(['id1' => $identifier, 'id2' => $identifier]);
     $user = $stmt->fetch();
 
-    if (!$user && str_contains($identifier, '@')) {
-        $localPart = explode('@', $identifier, 2)[0];
-        $fallbackStmt = $pdo->prepare(
-            'SELECT u.user_id, u.role_id, u.username, u.full_name, u.password_hash, u.is_active, r.role_name
-             FROM users u
-             INNER JOIN roles r ON r.role_id = u.role_id
-             WHERE u.username = :local_part
-             LIMIT 1'
-        );
-        $fallbackStmt->execute(['local_part' => $localPart]);
-        $user = $fallbackStmt->fetch();
-    }
-
     if (!$user || (int) $user['is_active'] !== 1) {
-        respondJson(401, [
-            'success' => false,
-            'field' => 'email',
-            'message' => 'Invalid credentials or inactive operator account.',
-        ]);
+        jsonResponse(false, 'Invalid credentials or inactive account.', ['field' => 'email'], 401);
     }
 
     if (!password_verify($password, (string) $user['password_hash'])) {
-        respondJson(401, [
-            'success' => false,
-            'field' => 'password',
-            'message' => 'Invalid credentials. Please check your password.',
-        ]);
+        logAudit($pdo, (int) $user['user_id'], 'LOGIN_FAILED', 'auth', 'user', (int) $user['user_id'], 'Incorrect password attempt.');
+        jsonResponse(false, 'Invalid credentials. Please check your password.', ['field' => 'password'], 401);
     }
 
     loginUser($user, $rememberMe);
+    logAudit($pdo, (int) $user['user_id'], 'USER_LOGIN', 'auth', 'user', (int) $user['user_id'], 'Signed in as ' . $user['role_name']);
 
-    respondJson(200, [
-        'success' => true,
-        'redirect' => '../dashboard/index.php',
-        'message' => 'Signed in as ' . (string) $user['full_name'] . ' (' . (string) $user['role_name'] . ').',
+    jsonResponse(true, 'Signed in as ' . (string) $user['full_name'] . ' (' . (string) $user['role_name'] . ').', [
+        'redirect' => appUrl('dashboard.php'),
+        'user'     => [
+            'user_id'   => (int) $user['user_id'],
+            'full_name' => (string) $user['full_name'],
+            'role_name' => (string) $user['role_name'],
+        ],
     ]);
 } catch (Throwable $e) {
-    respondJson(500, [
-        'success' => false,
-        'message' => 'Unable to reach SIWMS_database right now.',
-    ]);
+    jsonResponse(false, 'Unable to reach the SIWMS database. Ensure MySQL is running and schema.sql/seed.sql are imported.', null, 500);
 }

@@ -1,24 +1,16 @@
 <?php
 /**
- * Meridian SIWMS - Database Configuration
+ * Meridian SIWMS - Database Configuration (PDO / InnoDB)
  *
- * Layer: Configuration / Data Access
- *
- * Purpose:
- * Manages database connection settings and provides a shared database handle
- * for server-side PHP operations.
- *
- * Expected functionality:
- * - Define MySQL connection parameters (host, port, database name, charset)
- * - Initialise and expose a shared PDO/MySQL connection instance
- * - Enforce strict error handling and transaction support for atomic updates
+ * Loads environment variables from .env / .env.local, exposes a shared
+ * PDO connection with strict prepared statements, and provides atomic
+ * dbTransaction() execution.
  */
 
 declare(strict_types=1);
 
-/**
- * Loads KEY=VALUE pairs from a dotenv file without overwriting existing values.
- */
+require_once __DIR__ . '/app.php';
+
 function loadEnvFile(string $path): void
 {
     if (!is_file($path) || !is_readable($path)) {
@@ -35,7 +27,6 @@ function loadEnvFile(string $path): void
         if ($trimmed === '' || str_starts_with($trimmed, '#')) {
             continue;
         }
-
         if (str_starts_with($trimmed, 'export ')) {
             $trimmed = ltrim(substr($trimmed, 7));
         }
@@ -68,9 +59,6 @@ function loadEnvFile(string $path): void
     }
 }
 
-/**
- * Reads an environment variable with an optional fallback default.
- */
 function envValue(string $key, string $default = ''): string
 {
     if (array_key_exists($key, $_ENV)) {
@@ -89,44 +77,25 @@ $localConfigPath = __DIR__ . '/database.local.php';
 $localConfig = is_file($localConfigPath) ? (array) require $localConfigPath : [];
 
 $dbDefaults = [
-    'host' => envValue('SIWMS_DB_HOST', '127.0.0.1'),
-    'port' => (int) envValue('SIWMS_DB_PORT', '3306'),
-    'name' => envValue('SIWMS_DB_NAME'),
-    'user' => envValue('SIWMS_DB_USER'),
-    'pass' => envValue('SIWMS_DB_PASS'),
+    'host'    => envValue('SIWMS_DB_HOST', envValue('DB_HOST', '127.0.0.1')),
+    'port'    => (int) envValue('SIWMS_DB_PORT', envValue('DB_PORT', '3306')),
+    'name'    => envValue('SIWMS_DB_NAME', envValue('DB_NAME', 'SIWMS_database')),
+    'user'    => envValue('SIWMS_DB_USER', envValue('DB_USER', 'root')),
+    'pass'    => envValue('SIWMS_DB_PASS', envValue('DB_PASS', '')),
     'charset' => envValue('SIWMS_DB_CHARSET', 'utf8mb4'),
-    'socket' => envValue('SIWMS_DB_SOCKET'),
+    'socket'  => envValue('SIWMS_DB_SOCKET', ''),
 ];
 
 $dbConfig = array_merge($dbDefaults, $localConfig);
 
-if (!defined('DB_HOST')) {
-    define('DB_HOST', (string) $dbConfig['host']);
-}
-if (!defined('DB_PORT')) {
-    define('DB_PORT', (int) $dbConfig['port']);
-}
-if (!defined('DB_NAME')) {
-    define('DB_NAME', (string) $dbConfig['name']);
-}
-if (!defined('DB_USER')) {
-    define('DB_USER', (string) $dbConfig['user']);
-}
-if (!defined('DB_PASS')) {
-    define('DB_PASS', (string) $dbConfig['pass']);
-}
-if (!defined('DB_CHARSET')) {
-    define('DB_CHARSET', (string) $dbConfig['charset']);
-}
-if (!defined('DB_SOCKET')) {
-    define('DB_SOCKET', (string) $dbConfig['socket']);
-}
+if (!defined('DB_HOST'))    define('DB_HOST', (string) $dbConfig['host']);
+if (!defined('DB_PORT'))    define('DB_PORT', (int) $dbConfig['port']);
+if (!defined('DB_NAME'))    define('DB_NAME', (string) $dbConfig['name']);
+if (!defined('DB_USER'))    define('DB_USER', (string) $dbConfig['user']);
+if (!defined('DB_PASS'))    define('DB_PASS', (string) $dbConfig['pass']);
+if (!defined('DB_CHARSET')) define('DB_CHARSET', (string) $dbConfig['charset']);
+if (!defined('DB_SOCKET'))  define('DB_SOCKET', (string) $dbConfig['socket']);
 
-/**
- * Returns the shared PDO connection to the Meridian SIWMS MySQL database.
- *
- * @throws RuntimeException When the database connection cannot be established.
- */
 function getDbConnection(): PDO
 {
     static $connection = null;
@@ -140,33 +109,22 @@ function getDbConnection(): PDO
     }
 
     if (DB_SOCKET !== '') {
-        $dsn = sprintf(
-            'mysql:unix_socket=%s;dbname=%s;charset=%s',
-            DB_SOCKET,
-            DB_NAME,
-            DB_CHARSET
-        );
+        $dsn = sprintf('mysql:unix_socket=%s;dbname=%s;charset=%s', DB_SOCKET, DB_NAME, DB_CHARSET);
     } else {
-        $dsn = sprintf(
-            'mysql:host=%s;port=%d;dbname=%s;charset=%s',
-            DB_HOST,
-            DB_PORT,
-            DB_NAME,
-            DB_CHARSET
-        );
+        $dsn = sprintf('mysql:host=%s;port=%d;dbname=%s;charset=%s', DB_HOST, DB_PORT, DB_NAME, DB_CHARSET);
     }
 
     $options = [
-        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-        PDO::ATTR_EMULATE_PREPARES => false,
+        PDO::ATTR_EMULATE_PREPARES   => false,
     ];
 
     try {
         $connection = new PDO($dsn, DB_USER, DB_PASS, $options);
     } catch (PDOException $e) {
         error_log('Meridian SIWMS database connection failed: ' . $e->getMessage());
-        throw new RuntimeException('Unable to connect to the SIWMS database.', 0, $e);
+        throw new RuntimeException('Unable to connect to the SIWMS database. Ensure MySQL/MariaDB is running.', 0, $e);
     }
 
     return $connection;
@@ -174,10 +132,6 @@ function getDbConnection(): PDO
 
 /**
  * Executes a callback atomically within a database transaction.
- *
- * @template T
- * @param callable(PDO): T $callback
- * @return T
  */
 function dbTransaction(callable $callback): mixed
 {
@@ -201,6 +155,3 @@ function dbTransaction(callable $callback): mixed
         throw $e;
     }
 }
-
-$pdo = getDbConnection();
-

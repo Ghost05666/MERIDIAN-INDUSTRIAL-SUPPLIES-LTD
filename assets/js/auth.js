@@ -151,11 +151,14 @@
         submitBtn.textContent = "Please wait...";
 
         try {
+            const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+            const csrfToken = (csrfMeta && csrfMeta.getAttribute("content")) || "";
             const response = await fetch(endpoint, {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
-                    "Accept": "application/json"
+                    "Accept": "application/json",
+                    "X-CSRF-Token": csrfToken
                 },
                 body: JSON.stringify(payload)
             });
@@ -182,14 +185,14 @@
             if (!response.ok || (data && data.success === false)) {
                 return {
                     ok: false,
-                    field: data && data.field ? data.field : null,
+                    field: (data && data.data && data.data.field) || (data && data.field) || null,
                     message: (data && data.message) || "Authentication failed. Please check your credentials."
                 };
             }
 
             return {
                 ok: true,
-                redirect: (data && data.redirect) || "../dashboard/index.php",
+                redirect: (data && data.data && data.data.redirect) || (data && data.redirect) || "dashboard.php",
                 message: (data && data.message) || "Success."
             };
         } catch (_networkErr) {
@@ -242,11 +245,11 @@
             const emailValue = emailInput ? emailInput.value.trim() : "";
 
             if (!emailValue) {
-                firstErrorMessage = "Please enter your email address.";
+                firstErrorMessage = isLogin ? "Please enter your username or email." : "Please enter your email address.";
                 if (emailInput) {
                     emailInput.setAttribute("aria-invalid", "true");
                 }
-            } else if (!EMAIL_PATTERN.test(emailValue)) {
+            } else if (!isLogin && !EMAIL_PATTERN.test(emailValue)) {
                 firstErrorMessage = "Please enter a valid email address.";
                 if (emailInput) {
                     emailInput.setAttribute("aria-invalid", "true");

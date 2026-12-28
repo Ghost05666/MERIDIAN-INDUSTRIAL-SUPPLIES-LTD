@@ -5,22 +5,17 @@
 config/*.local.php
 hardware/esp32/secrets.h
 
-# AI coding agent & design-harness artifacts
-rules/
-.gemini/
-.impeccable/
-.claude/
-.cursor/
-.cursorrules
-.windsurf/
-.windsurfrules
-.codex/
-.agents/
-CLAUDE.md
-AGENTS.md
-GEMINI.md
-DESIGN.md
-PRODUCT.md
+# Dependencies
+vendor/
+node_modules/
+
+# Uploaded & generated runtime storage
+storage/product-images/*
+!storage/product-images/.gitkeep
+storage/documents/*
+!storage/documents/.gitkeep
+storage/qr-codes/*
+!storage/qr-codes/.gitkeep
 
 # Logs and temporary files
 *.log
@@ -28,28 +23,16 @@ logs/
 tmp/
 temp/
 
-# Embedded C++ / ESP32 build artifacts
-.pio/
-build/
-*.o
-*.d
-*.elf
-*.bin
-*.map
-
 # Database backups and exports
 *.bak
 *.dump
 *.sql.gz
 
-# Editor and IDE files
+# Editor and OS files
 .vscode/
 .idea/
 *.swp
 *.swo
-*~
-
-# OS metadata files
 .DS_Store
 Thumbs.db
 Desktop.ini

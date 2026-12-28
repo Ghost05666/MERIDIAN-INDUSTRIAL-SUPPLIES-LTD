@@ -1,322 +1,192 @@
 /**
- * Meridian SIWMS - Dashboard Interactions
- *
- * Layer: Presentation / JavaScript
- *
- * Purpose:
- * Handles sidebar drawer navigation, ⌘K quick search shortcut, operator pagination,
- * metric mode toggles, interactive WH1 zone filtering, bin validation, and SiwmsToast alerts.
+ * Meridian SIWMS - Operational Dashboard Controller (Chart.js + Live MySQL API)
  */
 
 (function () {
     "use strict";
 
-    const BIN_PATTERN = /^WH1-Z(?:0[1-9]|10)-(?:A\d{2}-R\d{2}-S\d{2}-B\d{2}|[A-Z]{2,5}-\d{2})$/;
+    const charts = {};
 
-    function notify(type, title, message) {
-        if (window.SiwmsToast && typeof window.SiwmsToast.show === "function") {
-            window.SiwmsToast.show({
-                type: type,
-                title: title,
-                message: message
+    function renderChart(canvasId, config) {
+        const ctx = document.getElementById(canvasId);
+        if (!ctx || typeof Chart === "undefined") return;
+        if (charts[canvasId]) charts[canvasId].destroy();
+        charts[canvasId] = new Chart(ctx, config);
+    }
+
+    async function loadDashboard() {
+        try {
+            const res = await SiwmsApp.api("api/dashboard/index.php");
+            const { kpis, charts: c, recent_transactions, recent_activities, alerts } = res.data;
+
+            // Populate 14 KPIs
+            document.querySelectorAll("[data-kpi]").forEach((el) => {
+                const key = el.getAttribute("data-kpi");
+                const val = kpis[key];
+                if (key === "total_valuation_ngn") {
+                    el.textContent = SiwmsApp.formatNgn(val);
+                } else if (key === "capacity_utilisation") {
+                    el.textContent = Number(val || 0).toFixed(1) + "%";
+                } else {
+                    el.textContent = SiwmsApp.formatQty(val);
+                }
             });
+
+            document.querySelectorAll("[data-kpi-inline]").forEach((el) => {
+                el.textContent = SiwmsApp.formatQty(kpis[el.getAttribute("data-kpi-inline")] || 0);
+            });
+
+            // 1. Inventory by Category
+            renderChart("chart-category", {
+                type: "doughnut",
+                data: {
+                    labels: c.by_category.map((r) => r.label),
+                    datasets: [{
+                        data: c.by_category.map((r) => Number(r.qty)),
+                        backgroundColor: ["#1E293B", "#484AE0", "#0284C7", "#059669", "#D97706", "#DC2626"],
+                        borderWidth: 2,
+                        borderColor: "#FFFFFF",
+                    }],
+                },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "right" } } },
+            });
+
+            // 2. Inventory by Warehouse Zone
+            renderChart("chart-zone", {
+                type: "bar",
+                data: {
+                    labels: c.by_zone.map((r) => r.zone_code),
+                    datasets: [{
+                        label: "Units on Hand",
+                        data: c.by_zone.map((r) => Number(r.qty)),
+                        backgroundColor: "#484AE0",
+                        borderRadius: 6,
+                    }],
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                title: (items) => {
+                                    const row = c.by_zone[items[0].dataIndex];
+                                    return row ? row.label + " (" + row.zone_code + ")" : "";
+                                },
+                            },
+                        },
+                    },
+                    scales: { y: { beginAtZero: true } },
+                },
+            });
+
+            // 3. Monthly Stock Movements
+            renderChart("chart-movements", {
+                type: "line",
+                data: {
+                    labels: c.monthly_movements.map((r) => r.month_key),
+                    datasets: [
+                        { label: "Inbound", data: c.monthly_movements.map((r) => Number(r.inbound_qty)), borderColor: "#059669", backgroundColor: "rgba(5,150,105,0.12)", fill: true, tension: 0.3 },
+                        { label: "Outbound", data: c.monthly_movements.map((r) => Number(r.outbound_qty)), borderColor: "#DC2626", backgroundColor: "rgba(220,38,38,0.08)", fill: true, tension: 0.3 },
+                        { label: "Internal Moves", data: c.monthly_movements.map((r) => Number(r.internal_qty)), borderColor: "#484AE0", tension: 0.3 },
+                    ],
+                },
+                options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } },
+            });
+
+            // 4. Capacity Utilisation by Zone
+            renderChart("chart-capacity", {
+                type: "bar",
+                data: {
+                    labels: c.by_zone.map((r) => r.zone_code),
+                    datasets: [
+                        { label: "Used", data: c.by_zone.map((r) => Number(r.utilisation)), backgroundColor: "#1E293B", borderRadius: 5 },
+                        { label: "Capacity", data: c.by_zone.map((r) => Number(r.capacity)), backgroundColor: "#CBD5E1", borderRadius: 5 },
+                    ],
+                },
+                options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } },
+            });
+
+            // 5. Purchase & Receiving Trends
+            renderChart("chart-procurement", {
+                type: "bar",
+                data: {
+                    labels: c.po_trends.map((r) => r.month_key),
+                    datasets: [
+                        { label: "Ordered Qty", data: c.po_trends.map((r) => Number(r.ordered_qty)), backgroundColor: "#0284C7", borderRadius: 6 },
+                        { label: "Received Qty", data: c.po_trends.map((r) => Number(r.received_qty)), backgroundColor: "#059669", borderRadius: 6 },
+                    ],
+                },
+                options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } },
+            });
+
+            // 6. Production Output
+            renderChart("chart-production", {
+                type: "bar",
+                data: {
+                    labels: c.production_output.map((r) => r.label.slice(0, 22)),
+                    datasets: [
+                        { label: "Planned", data: c.production_output.map((r) => Number(r.planned_qty)), backgroundColor: "#94A3B8", borderRadius: 5 },
+                        { label: "Completed", data: c.production_output.map((r) => Number(r.completed_qty)), backgroundColor: "#059669", borderRadius: 5 },
+                        { label: "Rejected", data: c.production_output.map((r) => Number(r.rejected_qty)), backgroundColor: "#DC2626", borderRadius: 5 },
+                    ],
+                },
+                options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } },
+            });
+
+            // Alerts list
+            const alertsEl = document.getElementById("dashboard-alerts-list");
+            if (alertsEl) {
+                if (!alerts.length) {
+                    alertsEl.innerHTML = '<p class="text-muted">All operational alerts are acknowledged.</p>';
+                } else {
+                    alertsEl.innerHTML = alerts.map((a) => `
+                        <div class="flex items-center justify-between gap-3" style="padding:10px 0;border-bottom:1px solid var(--dash-border)">
+                            <div>
+                                <div class="font-semibold">${SiwmsApp.escapeHtml(a.title)}</div>
+                                <div class="text-xs text-secondary">${SiwmsApp.escapeHtml(a.message)}</div>
+                            </div>
+                            ${SiwmsApp.statusBadge(a.alert_type)}
+                        </div>
+                    `).join("");
+                }
+            }
+
+            // Recent activity
+            const actEl = document.getElementById("dashboard-activity-list");
+            if (actEl) {
+                actEl.innerHTML = recent_activities.length
+                    ? recent_activities.map((a) => `
+                        <div class="flex items-center justify-between gap-2 text-xs" style="padding:8px 0;border-bottom:1px solid var(--dash-border)">
+                            <div><strong>${SiwmsApp.escapeHtml(a.action)}</strong> &middot; ${SiwmsApp.escapeHtml(a.details || "")}</div>
+                            <span class="text-muted dash-tabular shrink-0">${SiwmsApp.escapeHtml((a.created_at || "").slice(0, 16))}</span>
+                        </div>
+                    `).join("")
+                    : '<p class="text-muted">No recent audit activities.</p>';
+            }
+
+            // Recent transactions
+            const txEl = document.getElementById("dashboard-tx-body");
+            if (txEl) {
+                txEl.innerHTML = recent_transactions.length
+                    ? recent_transactions.map((t) => `
+                        <tr>
+                            <td class="dash-tabular font-semibold">${SiwmsApp.escapeHtml(t.transaction_ref)}</td>
+                            <td>${SiwmsApp.statusBadge(t.transaction_type)}</td>
+                            <td><strong>${SiwmsApp.escapeHtml(t.product_name)}</strong><div class="text-xs text-muted dash-tabular">${SiwmsApp.escapeHtml(t.sku)}</div></td>
+                            <td class="dash-tabular text-xs">${SiwmsApp.escapeHtml(t.source_code || "External")} &rarr; ${SiwmsApp.escapeHtml(t.dest_code || "External")}</td>
+                            <td class="is-right dash-tabular font-semibold">${SiwmsApp.formatQty(t.quantity)}</td>
+                            <td>${SiwmsApp.escapeHtml(t.performed_by)}</td>
+                            <td class="dash-tabular text-xs text-muted">${SiwmsApp.escapeHtml((t.occurred_at || "").slice(0, 16))}</td>
+                        </tr>
+                    `).join("")
+                    : '<tr><td colspan="7" class="text-center text-muted">No inventory transactions recorded yet.</td></tr>';
+            }
+        } catch (err) {
+            SiwmsApp.notify("error", "Dashboard error", err.message);
         }
     }
 
-    function initSidebarDrawer() {
-        const toggle = document.getElementById("dash-menu-toggle");
-        const sidebarWrap = document.getElementById("dash-sidebar-wrap");
-        const backdrop = document.getElementById("dash-backdrop");
-        if (!toggle || !sidebarWrap || !backdrop) {
-            return;
-        }
-
-        function setOpen(open) {
-            sidebarWrap.classList.toggle("is-open", open);
-            backdrop.classList.toggle("is-open", open);
-            toggle.setAttribute("aria-expanded", String(open));
-        }
-
-        toggle.addEventListener("click", function () {
-            setOpen(!sidebarWrap.classList.contains("is-open"));
-        });
-
-        backdrop.addEventListener("click", function () {
-            setOpen(false);
-        });
-
-        document.addEventListener("keydown", function (event) {
-            if (event.key === "Escape" && sidebarWrap.classList.contains("is-open")) {
-                setOpen(false);
-                toggle.focus();
-            }
-        });
-
-        document.querySelectorAll("[data-scroll-target]").forEach(function (btn) {
-            btn.addEventListener("click", function () {
-                const target = document.querySelector(btn.getAttribute("data-scroll-target") || "");
-                document.querySelectorAll("[data-scroll-target]").forEach(function (other) {
-                    other.classList.toggle("is-active", other === btn);
-                });
-                if (target) {
-                    target.scrollIntoView({ behavior: "smooth", block: "start" });
-                }
-                setOpen(false);
-            });
-        });
-    }
-
-    function initOperatorPager() {
-        const items = Array.from(document.querySelectorAll("[data-operator-item]"));
-        const prevBtn = document.getElementById("dash-op-prev");
-        const nextBtn = document.getElementById("dash-op-next");
-        const pageLabel = document.getElementById("dash-op-page");
-        if (items.length === 0 || !prevBtn || !nextBtn || !pageLabel) {
-            return;
-        }
-
-        const pageSize = 4;
-        const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
-        let currentPage = 0;
-
-        function render() {
-            const start = currentPage * pageSize;
-            const end = start + pageSize;
-            items.forEach(function (item, idx) {
-                item.hidden = idx < start || idx >= end;
-            });
-            pageLabel.textContent = "Page " + (currentPage + 1) + " / " + totalPages;
-            prevBtn.disabled = currentPage === 0;
-            nextBtn.disabled = currentPage >= totalPages - 1;
-        }
-
-        prevBtn.addEventListener("click", function () {
-            if (currentPage > 0) {
-                currentPage -= 1;
-                render();
-            }
-        });
-
-        nextBtn.addEventListener("click", function () {
-            if (currentPage < totalPages - 1) {
-                currentPage += 1;
-                render();
-            }
-        });
-
-        render();
-    }
-
-    function initMetricSwitchers() {
-        const unitValue = document.getElementById("dash-units-value");
-        const unitButtons = document.querySelectorAll("[data-unit-mode]");
-        if (unitValue && unitButtons.length > 0) {
-            unitButtons.forEach(function (btn) {
-                btn.addEventListener("click", function () {
-                    const mode = btn.getAttribute("data-unit-mode") || "all";
-                    const nextVal = unitValue.getAttribute("data-" + mode);
-                    if (nextVal !== null) {
-                        unitValue.textContent = nextVal;
-                    }
-                    unitButtons.forEach(function (other) {
-                        other.classList.toggle("is-active", other === btn);
-                    });
-                });
-            });
-        }
-
-        const chartButtons = document.querySelectorAll("[data-chart-mode]");
-        const bars = document.querySelectorAll(".dash-bar-fill");
-        if (chartButtons.length > 0 && bars.length > 0) {
-            chartButtons.forEach(function (btn) {
-                btn.addEventListener("click", function () {
-                    const mode = btn.getAttribute("data-chart-mode") || "qty";
-                    const attr = mode === "locs" ? "data-loc-pct" : "data-qty-pct";
-                    bars.forEach(function (bar) {
-                        const pct = bar.getAttribute(attr) || "6";
-                        bar.style.height = pct + "%";
-                    });
-                    chartButtons.forEach(function (other) {
-                        other.classList.toggle("is-active", other === btn);
-                    });
-                });
-            });
-        }
-    }
-
-    function initTableFiltering() {
-        const searchInput = document.getElementById("dash-table-search");
-        const zoneSelect = document.getElementById("dash-zone-filter");
-        const statusSelect = document.getElementById("dash-status-filter");
-        const skuSelect = document.getElementById("dash-sku-filter");
-        const resetBtn = document.getElementById("dash-reset-filters");
-        const countBadge = document.getElementById("dash-results-count");
-        const emptyRow = document.getElementById("dash-empty-row");
-        const rows = Array.from(document.querySelectorAll("[data-balance-row]"));
-        const zoneButtons = document.querySelectorAll("[data-filter-zone]");
-
-        function syncZoneButtons(activeZone) {
-            zoneButtons.forEach(function (btn) {
-                const code = btn.getAttribute("data-filter-zone") || "";
-                const active = activeZone !== "" && code === activeZone;
-                btn.classList.toggle("is-active", active);
-                btn.classList.toggle("is-selected", active);
-            });
-        }
-
-        function applyFilters() {
-            const query = searchInput ? searchInput.value.trim().toLowerCase() : "";
-            const zone = zoneSelect ? zoneSelect.value : "";
-            const status = statusSelect ? statusSelect.value : "";
-            const sku = skuSelect ? skuSelect.value : "";
-            let visible = 0;
-
-            rows.forEach(function (row) {
-                const matchZone = !zone || row.getAttribute("data-zone") === zone;
-                const matchStatus = !status || row.getAttribute("data-status") === status;
-                const matchSku = !sku || row.getAttribute("data-sku") === sku;
-                const matchQuery = !query || (row.getAttribute("data-search") || "").indexOf(query) !== -1;
-
-                const show = matchZone && matchStatus && matchSku && matchQuery;
-                row.hidden = !show;
-                if (show) {
-                    visible += 1;
-                }
-            });
-
-            if (countBadge) {
-                countBadge.textContent = visible + (visible === 1 ? " balance" : " balances");
-            }
-            if (emptyRow) {
-                emptyRow.hidden = visible > 0;
-            }
-            syncZoneButtons(zone);
-        }
-
-        [searchInput, zoneSelect, statusSelect, skuSelect].forEach(function (control) {
-            if (control) {
-                control.addEventListener("input", applyFilters);
-                control.addEventListener("change", applyFilters);
-            }
-        });
-
-        zoneButtons.forEach(function (btn) {
-            btn.addEventListener("click", function () {
-                if (!zoneSelect) {
-                    return;
-                }
-                const code = btn.getAttribute("data-filter-zone") || "";
-                zoneSelect.value = zoneSelect.value === code ? "" : code;
-                applyFilters();
-                const tableSection = document.getElementById("balances-section");
-                if (tableSection) {
-                    tableSection.scrollIntoView({ behavior: "smooth", block: "nearest" });
-                }
-            });
-        });
-
-        if (resetBtn) {
-            resetBtn.addEventListener("click", function () {
-                if (searchInput) searchInput.value = "";
-                if (zoneSelect) zoneSelect.value = "";
-                if (statusSelect) statusSelect.value = "";
-                if (skuSelect) skuSelect.value = "";
-                applyFilters();
-                notify("info", "Filters cleared", "Showing all WH1 inventory balances.");
-            });
-        }
-
-        const quickSearchBtn = document.getElementById("dash-quick-search");
-        if (quickSearchBtn && searchInput) {
-            quickSearchBtn.addEventListener("click", function () {
-                searchInput.scrollIntoView({ behavior: "smooth", block: "center" });
-                searchInput.focus();
-            });
-        }
-
-        document.addEventListener("keydown", function (event) {
-            if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-                if (searchInput) {
-                    event.preventDefault();
-                    searchInput.focus();
-                    searchInput.select();
-                }
-            }
-        });
-    }
-
-    function initActionsAndValidator() {
-        const validatorToggle = document.getElementById("dash-validator-toggle");
-        const validatorBar = document.getElementById("dash-validator-bar");
-        const validatorForm = document.getElementById("dash-validator-form");
-        const binInput = document.getElementById("dash-bin-input");
-        const alertsBtn = document.getElementById("dash-alerts-btn");
-
-        if (validatorToggle && validatorBar) {
-            validatorToggle.addEventListener("click", function () {
-                const open = validatorBar.hidden;
-                validatorBar.hidden = !open;
-                validatorToggle.setAttribute("aria-expanded", String(open));
-                if (open && binInput) {
-                    binInput.focus();
-                }
-            });
-        }
-
-        if (validatorForm && binInput) {
-            validatorForm.addEventListener("submit", function (event) {
-                event.preventDefault();
-                const code = binInput.value.trim().toUpperCase();
-                binInput.value = code;
-
-                if (!code) {
-                    notify("warning", "Bin code required", "Enter a WH1 location code such as WH1-Z03-A02-R04-S02-B05.");
-                    return;
-                }
-                if (!BIN_PATTERN.test(code)) {
-                    notify("error", "Invalid WH1 format", "Use WH1-Z01..Z10-A00-R00-S00-B00 format for bin codes.");
-                    return;
-                }
-                notify("success", "Valid WH1 bin address", code + " passed Warehouse WH1 6-tier verification.");
-            });
-        }
-
-        if (alertsBtn) {
-            alertsBtn.addEventListener("click", function () {
-                const statusSelect = document.getElementById("dash-status-filter");
-                if (statusSelect) {
-                    statusSelect.value = "Quarantined";
-                    statusSelect.dispatchEvent(new Event("change"));
-                }
-                const inspectionQty = alertsBtn.getAttribute("data-inspection-qty") || "0";
-                const quarantineQty = alertsBtn.getAttribute("data-quarantine-qty") || "0";
-                notify(
-                    "warning",
-                    "WH1 Hold & QC Notice",
-                    inspectionQty + " units awaiting inspection and " + quarantineQty + " quarantined units."
-                );
-            });
-        }
-
-        document.querySelectorAll("[data-inspect-bin]").forEach(function (btn) {
-            btn.addEventListener("click", function () {
-                const bin = btn.getAttribute("data-inspect-bin") || "";
-                const skuInfo = btn.getAttribute("data-inspect-sku") || "";
-                const status = btn.getAttribute("data-inspect-status") || "";
-                notify(
-                    status === "Quarantined" ? "warning" : "info",
-                    bin,
-                    skuInfo + " · Status: " + status
-                );
-            });
-        });
-    }
-
-    document.addEventListener("DOMContentLoaded", function () {
-        initSidebarDrawer();
-        initOperatorPager();
-        initMetricSwitchers();
-        initTableFiltering();
-        initActionsAndValidator();
-    });
+    document.addEventListener("DOMContentLoaded", loadDashboard);
 })();

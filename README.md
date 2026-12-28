@@ -1,426 +1,639 @@
-# Meridian SIWMS
+# Meridian Industrial Supplies Ltd. — Smart Inventory & Warehouse Management System (SIWMS)
 
-**Smart Inventory and Warehouse Management System**
+Welcome to **Meridian SIWMS** — a complete enterprise **Smart Inventory and Warehouse Management System** built for **Meridian Industrial Supplies Ltd.** (Lagos, Nigeria).
 
-Build smarter warehouse operations with integrated inventory tracking, 6-tier location addressing, barcode scanning, ESP32 hardware, and centralised Warehouse WH1 management.
+Instead of being a static marketing website or disconnected prototype, Meridian SIWMS runs the entire warehouse and manufacturing lifecycle inside **one integrated 38-table MySQL/MariaDB database**: from ordering raw steel and hydraulic parts from suppliers, to receiving deliveries, running quality inspections, putting stock into QR-coded bins, manufacturing finished industrial equipment via MRP, fulfilling customer orders, and generating executive analytics in **Nigerian Naira (`NGN` / `₦`)**.
 
-[Overview](#overview) · [Features](#features) · [Architecture](#architecture) · [Warehouse Structure](#warehouse-structure) · [Technology](#technology) · [Installation & Setup Guide](#installation--setup-guide) · [Inventory Traceability](#inventory-traceability) · [Project Structure](#project-structure) · [Project Status](#project-status)
-
----
-
-## Overview
-
-Meridian SIWMS is a warehouse management solution developed for **Meridian Industrial Supplies Ltd.**
-
-The platform centralises Warehouse `WH1` operations, improves inventory accuracy, and provides visibility into stock balances, receiving/inspection holds, and storage locations across all ten approved operational zones (`Z01`–`Z10`).
-
-### Project Objectives
-
-- Centralise inventory balances and warehouse records in MySQL/MariaDB.
-- Maintain strict accountability and traceability across stock movements.
-- Support product identification and floor workflows through barcode-scanning hardware.
-- Monitor Warehouse `WH1` zone utilisation (`Z01`–`Z10`) and stock status breakdowns.
-- Enforce server-side session authentication and environment-based configuration.
+> **Important Note on Data:** All preloaded companies, products, orders, balances, and user accounts in `database/seed.sql` are clearly labelled **simulated demonstration data** designed for local testing, academic demonstration, and training.
 
 ---
 
-## Features
+## Table of Contents
 
-- **Operator Authentication & Session Guards (`auth/` + `api/auth.php`):** Split-screen sign-in and password reset flow backed by `SIWMS_database.users` (`password_verify` bcrypt hashing) and hardened `SIWMS_SESSION` cookies.
-- **Warehouse WH1 Dashboard (`dashboard/index.php`):** Live KPI metrics, operator shift directory, zone coverage heatmap (`Z01`–`Z10`), zone bar chart, 6-tier bin code validator, and filterable `inventory_balances` table.
-- **Bottom-Right Notification System (`assets/js/notifications.js`):** GSAP-animated `SiwmsToast` stack (`SiwmsToast.show / info / success / warning / error`) used across authentication, validation, and operational inspections.
-- **Structured Warehouse Hierarchy (`Z01`–`Z10`):** Enforces valid WH1 zone codes, location types (`Staging`, `Inspection`, `Storage`, `Picking`, `Packing`, `Dispatch`, `Quarantine`), and non-negative stock constraints.
-- **Hardware Layer (`hardware/esp32/`):** ESP32 microcontroller sketch and C++ client modules for physical floor barcode scanning.
+1. [The Operational Flow — Explained Simply](#1-the-operational-flow--explained-simply)
+2. [How the Application Works Under the Hood](#2-how-the-application-works-under-the-hood)
+3. [User Roles & Permissions](#3-user-roles--permissions)
+4. [Approved Warehouse Zones & Bin Naming](#4-approved-warehouse-zones--bin-naming)
+5. [Complete Folder & File Guide](#5-complete-folder--file-guide)
+6. [Database Overview (All 38 Tables)](#6-database-overview-all-38-tables)
+7. [Platform-by-Platform Setup Guides](#7-platform-by-platform-setup-guides)
+   - [Option 1: Windows Setup (XAMPP)](#option-1-windows-setup-xampp)
+   - [Option 2: macOS Setup (XAMPP or Homebrew)](#option-2-macos-setup-xampp-or-homebrew)
+   - [Option 3: Linux Setup (Ubuntu/Debian/Fedora Native LAMP or XAMPP)](#option-3-linux-setup-ubuntudebianfedora-native-lamp-or-xampp)
+   - [Optional: Frontend & PHP Developer Tooling (npm / Composer)](#optional-frontend--php-developer-tooling-npm--composer)
+8. [Demo Login Accounts & Verification Checklist](#8-demo-login-accounts--verification-checklist)
+9. [Running Automated Tests](#9-running-automated-tests)
+10. [Troubleshooting Common Issues (Every Platform)](#10-troubleshooting-common-issues-every-platform)
 
 ---
 
-## Architecture
+## 1. The Operational Flow — Explained Simply
+
+Think of Meridian SIWMS as following a physical item from the moment it is ordered from a supplier until the finished machine leaves the warehouse on a customer's truck. **Every single movement is locked inside a database transaction and permanently recorded in the inventory ledger.**
 
 ```text
-                 MERIDIAN SIWMS
-                        |
-          +-------------+-------------+
-          |                           |
-   Web Application             Hardware Layer
-          |                           |
- HTML5 / CSS3 / JS                  ESP32
-    PHP 8.2 (PDO)                    C++
-          |                           |
-          +-------------+-------------+
-                        |
-            MariaDB / MySQL (InnoDB)
-                SIWMS_database
+  [1] SUPPLIER & PO         -->  Create a Purchase Order & get Administrator approval
+          |
+          v
+  [2] GOODS RECEIVING       -->  Truck arrives at Receiving & Unloading Area (REC-DOCK01)
+          |                      System creates a Goods Receipt Note (GRN); stock is held pending QC
+          v
+  [3] QUALITY CONTROL       -->  QC Officer inspects goods at Quality Inspection Area (QC-BENCH01)
+          |                      Must balance: Accepted + Damaged + Quarantined = Inspected
+          |                      (Damaged/Quarantined stock is locked away in Returns & Quarantine Area)
+          v
+  [4] PUT-AWAY MANAGEMENT   -->  Warehouse Operator moves ONLY Accepted goods to a storage bin
+          |                      System suggests best zone/bin & checks free capacity (e.g. RAW-A01-R01-S01-B01)
+          v
+  [5] INVENTORY & MAPS      -->  Stock is now Available. Tracked on live 2D SVG Floor Plan,
+          |                      3D Three.js Warehouse View, QR Labels, Transfers & Ledger
+          v
+  [6] PRODUCTION & MRP      -->  Create a Bill of Materials (BOM) & Production Order
+          |                      MRP checks if enough raw materials/parts exist or flags shortages
+          |                      Operator issues materials -> Factory builds machine -> Finished Good stored in FG
+          v
+  [7] CUSTOMER ORDER        -->  Create Customer Order -> System checks stock & Reserves FIFO stock
+          |                      (Automatically creates Picking Tasks; stock is NOT deducted yet)
+          v
+  [8] PICKING & PACKING     -->  Operator picks items from assigned bins & packs crates in PACK-STN01
+          |
+          v
+  [9] DISPATCH CONFIRMATION -->  Load truck at DISP-DOCK01 & enter waybill/carrier
+          |                      ONLY NOW does the system permanently deduct inventory on hand!
+          v
+ [10] RETURNS & REPORTS     -->  Any customer return enters Quarantine first (never auto-available)
+                                 Dashboard KPIs, Alerts & 12 CSV-exportable Reports update live
+```
+
+### Step-by-Step Plain-English Walkthrough
+
+1. **Sign In (`login.php`):** An employee signs in with their work email or username and password. The server verifies their bcrypt password hash, starts a secure session cookie (`SIWMS_SESSION`), generates a CSRF security token, and loads their role permissions.
+2. **Dashboard Overview (`dashboard.php`):** The employee lands on the live dashboard showing **14 real-time MySQL KPIs** (products, units, NGN valuation, low/out-of-stock counts, pending inspections/put-aways/dispatches, capacity utilisation) and **6 Chart.js graphs**.
+3. **Register Products & Suppliers (`modules/products/`, `modules/procurement/`):** Administrators define products (SKU, NGN cost, min/max/reorder thresholds, preferred storage zone, optional image) and suppliers.
+4. **Create & Approve a Purchase Order (`modules/procurement/`):** A manager selects a supplier, adds one or more products with quantities and unit prices (7.5% Nigerian VAT is calculated automatically), and submits the PO. An Administrator approves it (`Draft` → `Pending Approval` → `Approved`).
+5. **Receive the Delivery (`modules/receiving/`):** When the truck arrives at `REC-DOCK01`, the Receiving Officer selects the approved PO, enters how many units actually arrived (partial deliveries are fully supported), enters the waybill/batch/expiry, and generates a **Goods Receipt Note (GRN)**. The system places those units in the receiving dock under **quarantine hold** so nobody can accidentally sell or use uninspected stock.
+6. **Inspect Quality (`modules/quality-control/`):** The QC Officer selects the GRN lot, inspects it at `QC-BENCH01`, optionally uploads photo/PDF evidence, and splits the count into **Accepted**, **Damaged**, and **Quarantined**. The system mathematically enforces:
+   > `Accepted + Damaged + Quarantined = Inspected Quantity`
+   - **Accepted** goods move to the QC bench ready for put-away.
+   - **Damaged** and **Quarantined** goods are isolated in `Returns & Quarantine Area` (`RET-HOLD01`) and cannot be picked.
+7. **Put-Away into Storage (`modules/warehouse/putaway.php`):** A Warehouse Operator opens Put-away Management. The system recommends an active storage bin in the product's preferred zone (e.g., `RAW-A01-R02-S03-B04`) with enough free capacity. Confirming put-away moves the stock, updates bin capacity utilisation, and logs a `Put-away` transaction.
+8. **Monitor, Transfer, Scan & Visualise (`modules/inventory/`, `modules/warehouse/`):**
+   - **Inventory:** View every balance (On Hand, Reserved, Available, Damaged, Quarantined, NGN value), monitor reorder/expiry dates, make permissioned adjustments, or execute **Stock Transfers** between bins (checks source stock + destination capacity in one atomic transaction).
+   - **Warehouse 2D/3D & QR:** Explore live occupancy on an **interactive 2D SVG floor plan** or **3D Three.js warehouse model**, download/print **QR code labels** for every bin, and scan bin QR codes with a camera or manual lookup.
+9. **Plan Manufacturing & Run MRP (`modules/production/`):**
+   - Define a **Bill of Materials (BOM)** listing the components needed to build a finished good (e.g., building a *Meridian HPU-550 Hydraulic Power Unit* requires motors, valves, bearings, oil, and a skid frame).
+   - Create a **Production Order**. The **MRP tab** automatically calculates Gross Requirements, Available Stock, Reserved Stock, Scheduled PO Receipts, and exact Shortages.
+   - Issue components from storage (recording consumed & wastage quantities), then **Complete Production** to register the finished machines directly into `Finished Goods Storage` (`FG`).
+10. **Fulfil Customer Orders (`modules/orders/`):**
+    - Create a Customer Order. The system checks available stock across non-restricted zones, reserves stock using **FIFO** (earliest expiry/oldest batch first), and generates **Picking Tasks**.
+    - Warehouse Operators confirm picks and record **Packing** details (`PACK-STN01`).
+    - When the truck is loaded at `DISP-DOCK01`, confirming **Dispatch** enters the carrier/waybill and **deducts the inventory** (cancelling an un-dispatched order safely releases the reservation back to available stock).
+11. **Handle Returns (`modules/returns/`):** Any returned product is logged directly into `Returns & Quarantine Area`. It **never** automatically becomes sellable stock — an authorised officer must inspect it and explicitly choose **Release** (choosing a storage bin with free capacity) or **Mark Damaged**.
+12. **Alerts, Reports & Administration (`modules/notifications/`, `modules/reports/`, `modules/administration/`):**
+    - The alert engine automatically flags low stock, stockouts, bins ≥ 85% full, delayed POs, overdue inspections, quarantine holds, and MRP shortages.
+    - Reports provide **12 operational reports**, **5 calculated KPIs**, interactive filters, charts, and **one-click CSV downloads**.
+    - Administrators manage users, tweak the **Role Permission Matrix**, and review immutable **Audit Logs**.
+
+---
+
+## 2. How the Application Works Under the Hood
+
+Every feature follows the same clean, framework-free architecture:
+
+```text
+  [ Browser UI ]
+  HTML5 + Tailwind CSS (assets/css/output.css) + Vanilla JS (ES6+)
+        |
+        |  Fetch API JSON request with X-CSRF-Token header (via SiwmsApp.api())
+        v
+  [ PHP REST API Endpoint ]  (api/<module>/index.php)
+        |  1. requireApiPermission('...')   --> Checks session + RBAC role permission
+        |  2. requireCsrfToken()            --> Blocks cross-site request forgery
+        |  3. Server-side input validation  --> Validates quantities, SKUs, capacity
+        |  4. dbTransaction(PDO)            --> Runs all stock/ledger writes atomically
+        |  5. logAudit()                    --> Writes permanent audit trail
+        v
+  [ MySQL / MariaDB InnoDB ] (SIWMS_database — 38 tables)
+        |  Enforces PRIMARY/FOREIGN KEYS, UNIQUE constraints, and CHECK (qty >= 0)
+        v
+  [ Standardized JSON Response ]
+  { "success": true, "message": "...", "data": { ... } }
+        |
+        v
+  [ Browser updates tables/charts/maps live + shows dark bottom-right SiwmsToast ]
 ```
 
 ---
 
-## Warehouse Structure
+## 3. User Roles & Permissions
 
-The system operates using one centralised warehouse identified as `WH1`.
+Permissions are stored in MySQL (`roles`, `permissions`, `role_permissions`) and enforced **server-side in PHP** on every page and API endpoint:
 
-### Approved Warehouse Zones
-
-| Code | Zone | Purpose |
-|---|---|---|
-| `Z01` | Receiving | Incoming goods staging |
-| `Z02` | Inspection | Quality inspection |
-| `Z03` | Raw Materials Storage | Raw industrial stock |
-| `Z04` | Components Storage | Components and assemblies |
-| `Z05` | Finished Goods Storage | Completed goods |
-| `Z06` | Production Supply | Production materials and WIP |
-| `Z07` | Picking | Order picking lanes |
-| `Z08` | Packing | Order consolidation and packing |
-| `Z09` | Dispatch | Outgoing dispatch bays |
-| `Z10` | Returns and Quarantine | Returned and restricted stock |
-
-### Location Hierarchy
-
-```text
-Warehouse (WH1)
- └── Zone (Z01–Z10)
-      └── Aisle (A01+)
-           └── Rack (R01+)
-                └── Shelf (S01+)
-                     └── Bin (B01+)
-```
-
-**Location code example:**
-
-```text
-WH1-Z03-A02-R04-S02-B05
-```
-
----
-
-## Technology
-
-| Technology | Purpose |
+| Role | What They Can Do |
 |---|---|
-| HTML5 / CSS3 | Responsive split-screen auth & operations dashboard UI |
-| JavaScript (ES6) | Client validation, filtering, `SiwmsToast` notifications, interactive charts |
-| GSAP 3.12 | Smooth toast entrance/reflow animations (`prefers-reduced-motion` aware) |
-| PHP 8.2+ (PDO) | Server-side session auth, JSON APIs, and `SIWMS_database` queries |
-| MariaDB 10.4+ / MySQL 8+ | Relational InnoDB storage with `CHECK` & foreign key constraints |
-| C++ / ESP32 | Embedded barcode-scanner hardware client |
-| Apache (`mod_rewrite`) | Root routing to `auth/login.php` and `.env` HTTP protection |
+| **Administrator** (`ADMIN`) | Full access to all 14 modules: manage users, roles & permissions, products, suppliers, approve/cancel POs, manage warehouse locations, approve stock adjustments, view all 12 reports and audit logs. |
+| **Receiving & Quality Control Officer** (`RECEIVING_QC`) | View dashboard/products/inventory/warehouse/POs, receive supplier deliveries & generate GRNs, perform quality inspections, record damaged/quarantined stock, release accepted stock for put-away, manage returns & quarantine, view reports & alerts. |
+| **Warehouse Operator** (`WAREHOUSE_OP`) | View dashboard/products/inventory/warehouse, execute put-away into bins, transfer stock between bins, scan QR codes, pick & pack customer orders, confirm dispatches, issue production materials, and view alerts. |
 
 ---
 
-## Installation & Setup Guide
+## 4. Approved Warehouse Zones & Bin Naming
 
-Follow these steps carefully to run Meridian SIWMS locally (tested with XAMPP on Linux `/opt/lampp` and compatible with Windows/macOS XAMPP or standalone Apache + PHP + MariaDB/MySQL).
+Meridian SIWMS operates **one central warehouse** (`Meridian Central Industrial Warehouse`, Lagos) divided into **ten approved descriptive zones**. Generic labels like `Z01`, `Z02`, or `Z03` are strictly forbidden across the UI, database, maps, and QR labels.
 
-### Prerequisites
+| Short Code | Full Descriptive Zone Name | Category | Example Location Codes |
+|---|---|---|---|
+| `REC` | Receiving & Unloading Area | Inbound | `REC-DOCK01`, `REC-DOCK02` |
+| `QC` | Quality Inspection Area | Inspection | `QC-BENCH01`, `QC-BENCH02` |
+| `RAW` | Raw Materials Storage | Storage | `RAW-A01-R01-S01-B01`, `RAW-A01-R02-S03-B04` |
+| `COMP` | Components & Parts Storage | Storage | `COMP-A01-R01-S01-B01`, `COMP-A02-R01-S02-B03` |
+| `FG` | Finished Goods Storage | Storage | `FG-A01-R01-S01-B01`, `FG-A01-R03-S01-B02` |
+| `PROD` | Production Supply Area | Production | `PROD-LINE01-S01-B01`, `PROD-LINE02-S01-B02` |
+| `PICK` | Order Picking Area | Fulfilment | `PICK-A01-B01`, `PICK-A01-B05` |
+| `PACK` | Packing & Labelling Area | Fulfilment | `PACK-STN01`, `PACK-STN02` |
+| `DISP` | Dispatch & Loading Area | Outbound | `DISP-DOCK01`, `DISP-DOCK02` |
+| `RET` | Returns & Quarantine Area | Restricted | `RET-HOLD01`, `RET-HOLD02`, `RET-DAMAGE01` |
 
-Ensure the following are installed before starting:
-
-- **Apache HTTP Server** with `mod_rewrite` enabled and `.htaccess` overrides permitted (`AllowOverride All`)
-- **PHP 8.1 or 8.2+** with the **`pdo_mysql`** extension enabled
-- **MariaDB 10.4+** or **MySQL 8.0+** (with `CHECK` constraint support)
-- **Git**
-- *(Optional, for floor scanner)* **Arduino IDE** or **PlatformIO** with ESP32 board support
+**Location Hierarchy:** `Warehouse → Zone → Aisle → Rack → Shelf → Bin`
+**Code Pattern:** `ZONE-AISLE-RACK-SHELF-BIN` (e.g., `RAW-A01-R02-S03-B04`).
 
 ---
 
-### Step 1: Clone the Repository into Your Web Root
+## 5. Complete Folder & File Guide
 
-Place the project inside your Apache document root under the folder name `MERIDIAN-INDUSTRIAL-SUPPLIES-LTD` (note that `.htaccess` sets `RewriteBase /MERIDIAN-INDUSTRIAL-SUPPLIES-LTD/`).
+### High-Level Directory Map
 
-**Linux (XAMPP):**
-
-```bash
-cd /opt/lampp/htdocs
-git clone https://github.com/Ghost05666/MERIDIAN-INDUSTRIAL-SUPPLIES-LTD.git
-cd MERIDIAN-INDUSTRIAL-SUPPLIES-LTD
+```text
+MERIDIAN-INDUSTRIAL-SUPPLIES-LTD/
+├── index.php                     # Smart root router (logged in -> dashboard.php, else -> login.php)
+├── login.php                     # Main operator sign-in page (split-screen showcase + CSRF)
+├── logout.php                    # Ends PHP session, logs audit event, redirects to login.php
+├── dashboard.php                 # Live Operations Dashboard (14 KPIs + 6 Chart.js charts)
+├── .env                          # Your private local DB credentials (ignored by Git & blocked by Apache)
+├── .env.example                  # Template for creating .env on any machine
+├── .htaccess                     # Apache security rules (blocks .env/composer/package.json over HTTP)
+├── .gitignore                    # Excludes .env, vendor/, node_modules/, and runtime uploads from Git
+├── composer.json                 # PHP dependencies manifest (optional chillerlan/php-qrcode & phpunit)
+├── package.json                  # Node/npm scripts for rebuilding Tailwind CSS
+├── design.md                     # Visual design principles (OKLCH steel palette + Apple HIG spacing/buttons)
+├── LICENSE                       # MIT License
+├── README.md                     # This complete guide
+│
+├── config/                       # Core PHP configuration
+├── includes/                     # Shared PHP backend libraries & HTML layout templates
+├── auth/                         # Password recovery screen & shared auth showcase panel
+├── modules/                      # All user-facing operational web pages (14 sidebar sections)
+├── api/                          # All backend JSON REST API endpoints (PDO + RBAC + CSRF)
+├── assets/                       # Frontend CSS, Vanilla JS, self-hosted fonts, brand SVGs
+├── database/                     # Official 38-table schema.sql & simulated seed.sql
+├── storage/                      # Runtime file storage (uploaded images, QC docs, QR codes)
+├── tests/                        # Automated PHP lint, domain & live MySQL test suite
+├── hardware/esp32/               # Optional embedded ESP32 barcode scanner C++ scaffold
+└── services/                     # Optional PHP domain service layer scaffold
 ```
 
-**Windows (XAMPP):**
+---
 
+### Detailed Folder-by-Folder & File-by-File Explanation
+
+#### 1. Root Files
+| File | Purpose |
+|---|---|
+| `index.php` | Entrypoint when you open the site root. Sends signed-in users to `dashboard.php` and guests to `login.php`. |
+| `login.php` | Split-screen sign-in UI featuring Meridian branding, username/email + password login, CSRF token, password visibility toggle, demo help disclosure, and the right-hand showcase panel. |
+| `logout.php` | Writes a `USER_LOGOUT` entry to `audit_logs`, clears the session cookie, destroys the PHP session, and redirects to `login.php`. |
+| `dashboard.php` | Main executive & operations dashboard displaying 14 live KPIs, 6 Chart.js charts, active alerts, pending task shortcuts, recent audit logs, and recent inventory transactions. |
+| `.env` / `.env.example` | Stores environment variables (`SIWMS_DB_HOST`, `SIWMS_DB_NAME`, `SIWMS_DB_USER`, `SIWMS_DB_PASS`, `SIWMS_DB_SOCKET`). Copy `.env.example` to `.env` during setup. |
+| `.htaccess` | Apache configuration that blocks browsers from downloading `.env`, `composer.json`, `package.json`, or `*.local.php` files (`403 Forbidden`), sets `index.php` as default, and maps `/favicon.ico`. |
+| `design.md` | Full UI/UX specification detailing the OKLCH steel-neutral colour system, recessed-tray card hierarchy, `Plus Jakarta Sans` typography, and Apple HIG whitespace, spacing, and 4-tier button standards. |
+| `composer.json` / `package.json` | Optional manifests for installing Composer packages (`chillerlan/php-qrcode`, `phpunit`) or rebuilding Tailwind CSS (`npm run build:css`). Not required to run the app in XAMPP. |
+
+#### 2. `config/` — Application & Database Wiring
+| File | Purpose |
+|---|---|
+| `config/app.php` | Defines global constants (`SIWMS_APP_NAME`, `SIWMS_CURRENCY = NGN`, `Africa/Lagos` timezone, the 10 `SIWMS_APPROVED_ZONES`) and dynamic URL helpers (`appBaseUrl()`, `appUrl()`) so links work regardless of your subfolder or domain. |
+| `config/database.php` | Reads `.env` / `.env.local`, opens a shared strict **PDO** connection (`getDbConnection()` with emulated prepares disabled), and provides `dbTransaction(callable)` to guarantee atomic commit/rollback on every stock movement. |
+
+#### 3. `includes/` — Core Backend Engine & Shared UI Shell
+| File | Purpose |
+|---|---|
+| `includes/auth.php` | Hardened PHP session management (`SIWMS_SESSION`, `HttpOnly`, `SameSite=Lax`, session ID regeneration on login), CSRF token generation & constant-time verification (`csrfToken()`, `requireCsrfToken()`), and route guards (`requireAuth()`, `requireApiAuth()`). |
+| `includes/permissions.php` | Role-Based Access Control (RBAC): loads permissions from `role_permissions`, provides `hasPermission()`, `isAdmin()`, `requirePermission()` (renders 403 page for unauthorized UI visits), and `requireApiPermission()` (returns 403 JSON for unauthorized API calls). |
+| `includes/functions.php` | The heart of SIWMS business rules: output escaping (`h()`), NGN & quantity formatting, JSON response helpers, `logAudit()`, `syncLocationUtilisation()`, `assertLocationCapacity()`, `adjustStockBalance()` (enforces zero negative stock), `recordInventoryTransaction()` (immutable ledger), `resolveOrCreateBatch()`, `syncOperationalNotifications()` (live alert scanner), and `handleSecureUpload()` (MIME-checked uploads). |
+| `includes/qrcode.php` | Spec-compliant native PHP ISO/IEC 18004 QR Code SVG encoder (automatically uses `chillerlan/php-qrcode` if installed via Composer, and otherwise encodes real scannable QR SVGs natively with zero dependencies). |
+| `includes/sidebar.php` | Renders the sticky floating rounded-`24px` collapsible sidebar containing all 14 navigation modules (filtered by the current user's permissions), `⌘K` Quick Search button, live unread alert badge, and operator profile/sign-out card. |
+| `includes/navbar.php` | Renders the `<head>` tags (CSRF meta tag, `output.css`), mobile slide-in drawer toggle, frameless breadcrumbs, page title/subtitle, simulated-data pill, and top-right Alerts + page action buttons. |
+| `includes/footer.php` | Closes the page layout, injects the reusable confirmation modal dialog (`SiwmsApp.confirm()`), and loads Lucide Icons, GSAP, `notifications.js`, `app.js`, and any module-specific scripts. |
+| `includes/header.php` | Legacy v0 scaffold stub (superseded by `includes/navbar.php`). |
+
+#### 4. `auth/` — Authentication Supporting Pages
+| File | Purpose |
+|---|---|
+| `auth/_showcase.php` | Shared right-hand panel for login and password reset, featuring the interactive isometric `BackgroundCubesGrid` `<canvas>` and 3-slide capability carousel (`RAW-A01-R02-S03-B04` location spec & atomic ledger preview). |
+| `auth/forgot-password.php` | Password recovery page that posts to `api/auth.php` with CSRF protection to generate a 1-hour SHA-256 reset token in `users`. |
+| `auth/login.php` | Compatibility redirect forwarding `/auth/login.php` directly to `/login.php`. |
+
+#### 5. `modules/` — User-Facing Web Pages (All 14 Sidebar Items)
+| File | What Users Do Here |
+|---|---|
+| `modules/products/index.php` | Full industrial product catalogue: search/filter by category & status, add/edit/deactivate SKUs, upload product images, and inspect stock by bin, NGN valuation, and movement history. |
+| `modules/inventory/index.php` | Four-tab inventory hub: **Stock Overview** (On Hand, Reserved, Available, Damaged, Quarantined, NGN value), **Stock Transfers** (atomic bin-to-bin moves), **Movement Ledger** (immutable audit history), and **Reorder & Expiry Monitor**. |
+| `modules/warehouse/index.php` | Four-tab warehouse hub: **2D Interactive SVG Floor Plan** (all 10 zones & clickable bins), **3D Three.js Warehouse Model** (drag to orbit, scroll to zoom, click racks to inspect live MySQL stock), **Zones & Locations Directory** (CRUD + capacity bars), and **QR Labels & Camera/Manual Scanner**. |
+| `modules/warehouse/putaway.php` | Dedicated Put-away screen showing QC-accepted lots awaiting storage, recommending compatible bins with free capacity, and confirming bin placement atomically. |
+| `modules/procurement/index.php` | Manage **Suppliers** and multi-line **Purchase Orders** (with automatic 7.5% VAT calculation and `Draft → Pending Approval → Approved → Partially Received → Fully Received → Closed/Cancelled` workflow). |
+| `modules/receiving/index.php` | Select Approved/Partially Received POs, record full or partial incoming deliveries, capture batch/expiry/discrepancies, and generate **Goods Receipt Notes (GRN)** into `REC-DOCK01`. |
+| `modules/quality-control/index.php` | Inspect received GRN items at `QC-BENCH01`, upload evidence (JPG/PNG/PDF), reconcile `Accepted + Damaged + Quarantined = Inspected`, isolate rejects into `RET`, and release accepted goods for put-away. |
+| `modules/orders/index.php` | Four-tab fulfilment workspace: **Customer Orders** (auto-reserves FIFO stock & creates picking tasks, supports cancellation/reservation release), **FIFO Picking**, **Packing & Dispatch Confirmation** (deducts stock strictly upon dispatch), and **Customers Directory**. |
+| `modules/production/index.php` | Three-tab manufacturing hub: **Production Orders** (issue components with wastage tracking & complete finished output into `FG`), **Live MRP Shortages** (Gross Req, Available, Reserved, Scheduled POs, Net Shortage), and **Versioned Bills of Materials (BOM)**. |
+| `modules/returns/index.php` | Register customer returns directly into restricted quarantine bays, inspect conditions, mark damaged stock, or release approved stock back to available storage bins. |
+| `modules/reports/index.php` | Five live warehouse KPIs + selector for all **12 operational reports**, date/zone/category/product filters, Chart.js visual summary, and one-click **CSV download**. |
+| `modules/notifications/index.php` | Live operational alert centre with single and bulk acknowledgement history. |
+| `modules/administration/index.php` | Admin-only console: **Users** (CRUD with bcrypt password hashing), **Roles & Permissions Matrix** (live DB toggle), and **Audit Logs**. |
+| *Legacy redirects:* `modules/dispatch/index.php`, `modules/picking/index.php`, `modules/packing/index.php`, `modules/warehouse/{floor-plan,locations,qr-codes,transfers}.php`, `dashboard/index.php` | Clean HTTP redirects to their consolidated live module pages so no old bookmarks or links ever break. |
+
+#### 6. `api/` — Backend JSON REST Endpoints
+| Endpoint | Methods & Responsibilities |
+|---|---|
+| `api/auth.php` | `POST` login (username or email), forgot-password token generation, logout. |
+| `api/dashboard/index.php` | `GET` all 14 live KPIs, 6 Chart.js datasets, recent transactions, audit feed, and open alerts. |
+| `api/products/index.php` | `GET` list/filter/single product detail; `POST` create, edit, image upload, deactivate (unique SKU check). |
+| `api/inventory/index.php` | `GET` stock balances, transfers, ledger, reorder/expiry lists; `POST` atomic stock transfer (`transfer`) & permissioned stock adjustment (`adjust`). |
+| `api/warehouse/index.php` | `GET` warehouse, 10 zones, 30+ locations, or single location lookup by ID/QR code; `POST` create/edit location (blocks `Z01`-`Z10` codes & duplicates). |
+| `api/warehouse/putaway.php` | `GET` QC-accepted queue with recommended storage bins; `POST` confirm put-away with capacity validation. |
+| `api/warehouse/qr.php` | `GET` authenticated SVG QR code renderer & `?download=1` file download endpoint. |
+| `api/procurement/index.php` | `GET` suppliers & POs with line items; `POST` save supplier, create multi-line PO, transition PO approval/close/cancel status. |
+| `api/receiving/index.php` | `GET` approved POs, receiving bays, GRN history; `POST` record partial/full delivery, stage in `REC` quarantine hold, update PO status. |
+| `api/quality-control/index.php` | `GET` uninspected GRN items & QC history; `POST` submit inspection with strict reconciliation + evidence upload. |
+| `api/orders/index.php` | `GET` customers, orders, picks, packing, dispatches; `POST` add customer, create order + FIFO reserve + generate picking tasks, cancel & release reservations, confirm pick, pack order. |
+| `api/dispatch/index.php` | `POST` confirm outbound dispatch, fulfil active reservations, and deduct physical stock atomically. |
+| `api/returns/index.php` | `GET` returns & quarantine holds; `POST` register return into quarantine, resolve quarantine (`Released` or `Damaged`). |
+| `api/production/index.php` | `GET` BOMs, production orders, live MRP table; `POST` create BOM, create production order, issue components (with wastage), complete production into `FG`. |
+| `api/notifications/index.php` | `GET` refreshes & lists alerts; `POST` acknowledge single or all alerts. |
+| `api/reports/index.php` | `GET` 5 KPIs + 12 filtered reports in JSON or downloadable `?format=csv`. |
+| `api/administration/index.php` | `GET` users, roles, permissions, audit logs; `POST` save user, update role permission matrix. |
+| *Legacy v0 stubs:* flat `api/{hardware,inventory,orders,receiving,reports,returns,warehouse}.php` | Retained from initial project scaffolding; all active UI modules call the modular `api/<module>/index.php` endpoints above. |
+
+#### 7. `assets/` — Stylesheets, Scripts, Fonts & Brand Art
+| Folder / File | Purpose |
+|---|---|
+| `assets/css/input.css` | Tailwind CSS source file with `design.md` OKLCH custom properties. |
+| `assets/css/output.css` | Precompiled, production-ready stylesheet loaded by all dashboard and module pages (works immediately without running npm). |
+| `assets/css/auth.css` & `components.css` | Split-screen authentication layout, `@font-face` rules for `Plus Jakarta Sans`, and bottom-right dark `SiwmsToast` styling. |
+| `assets/js/app.js` | Shared Vanilla JS core (`SiwmsApp.api()`, CSRF header injection, modal manager, confirmation dialogs, sidebar collapse/mobile drawer, `⌘K` search, NGN/qty formatters, badge renderer). |
+| `assets/js/notifications.js` | GSAP-animated dark bottom-right toast stack (`SiwmsToast.show()`) with reduced-motion CSS fallback. |
+| `assets/js/auth.js` | Login/forgot-password validation, password reveal toggle, showcase carousel, and interactive isometric `BackgroundCubesGrid` `<canvas>` physics simulation. |
+| `assets/js/{dashboard,products,inventory,warehouse,procurement,receiving,orders,production,reports}.js` | Dedicated ES6 Vanilla JS controllers for each operational module (Chart.js, 2D SVG map, Three.js 3D warehouse, html5-qrcode scanner, dynamic forms, CSV triggers). |
+| `assets/fonts/` | Self-hosted `Plus Jakarta Sans` (and auxiliary WOFF2 fonts) so typography loads offline without external Google Fonts calls. |
+| `assets/images/` | `brand-mark.svg`, `favicon.svg`, `meridian-logo.svg`, and background visuals. |
+
+#### 8. `database/`, `storage/`, `tests/`, `hardware/` & `services/`
+| Folder / File | Purpose |
+|---|---|
+| `database/schema.sql` | **Official schema** — creates `SIWMS_database` and all **38 InnoDB tables** with primary keys, foreign keys, unique constraints, and `CHECK` constraints (automatically cleans up any legacy v0 prototype tables). |
+| `database/seed.sql` | **Official seed dataset** — inserts 3 roles, 24 permissions, 4 users, 1 Lagos central warehouse, 10 approved zones, 30 locations, 6 categories, 7 UOMs, 3 Nigerian suppliers, 15 industrial products in NGN, batches, stock balances, POs, GRNs, inspections, customer orders, BOMs, production orders, returns, notifications, and audit logs. |
+| `database/SIWMS_database.sql` & `seeds.sql` | Legacy v0 prototype dump/stub — **do not import these**; always use `schema.sql` + `seed.sql`. |
+| `storage/{product-images,documents,qr-codes}/` | Writable runtime folders for uploaded product images, QC inspection evidence (JPG/PNG/PDF), and cached QR exports. |
+| `tests/run_tests.php` | Automated CLI test suite verifying domain rules, 38-table schema, QR SVG encoding, zero `Z01`-`Z10` violations, negative-stock rejection, capacity checks, and bcrypt credentials. |
+| `hardware/esp32/` & `services/` | Optional embedded ESP32 barcode-scanner C++ files and service stubs kept from early hardware prototyping. |
+
+---
+
+## 6. Database Overview (All 38 Tables)
+
+All tables live inside `SIWMS_database` using **InnoDB** (`utf8mb4_unicode_ci`) for full ACID transaction safety:
+
+| Domain | Tables (38 Total) |
+|---|---|
+| **Auth & RBAC (4)** | `users`, `roles`, `permissions`, `role_permissions` |
+| **Warehouse Structure (3)** | `warehouses`, `zones`, `locations` |
+| **Catalogue & Suppliers (5)** | `product_categories`, `units_of_measurement`, `products`, `suppliers`, `product_suppliers` |
+| **Procurement & QC (6)** | `purchase_orders`, `purchase_order_items`, `goods_receipts`, `goods_receipt_items`, `inspections`, `inspection_items` |
+| **Inventory & Ledger (5)** | `batches`, `stock_balances`, `inventory_transactions`, `stock_reservations`, `stock_transfers` |
+| **Orders, Dispatch & Returns (8)** | `customers`, `customer_orders`, `customer_order_items`, `picking_tasks`, `packing_records`, `dispatches`, `returns`, `quarantine_records` |
+| **Manufacturing & MRP (5)** | `bills_of_materials`, `bom_items`, `production_orders`, `production_materials`, `production_outputs` |
+| **Monitoring & Audit (2)** | `notifications`, `audit_logs` |
+
+---
+
+## 7. Platform-by-Platform Setup Guides
+
+Choose the guide for your operating system below. Every command is provided verbatim so you can copy and paste.
+
+---
+
+### Option 1: Windows Setup (XAMPP)
+
+#### Step 1: Install XAMPP for Windows
+1. Download **XAMPP for Windows** (PHP **8.2** or **8.3+**) from [https://www.apachefriends.org](https://www.apachefriends.org).
+2. Run the installer and install to the default path `C:\xampp` (avoid `C:\Program Files` to prevent Windows UAC permission headaches).
+3. Ensure **Apache**, **MySQL**, **PHP**, and **phpMyAdmin** are checked during installation.
+
+#### Step 2: Place the Project Inside `htdocs`
+Open **PowerShell** (or Git Bash) and clone or copy the project into `C:\xampp\htdocs\MERIDIAN-INDUSTRIAL-SUPPLIES-LTD`:
 ```powershell
 cd C:\xampp\htdocs
-git clone https://github.com/Ghost05666/MERIDIAN-INDUSTRIAL-SUPPLIES-LTD.git
+git clone <your-repo-url> MERIDIAN-INDUSTRIAL-SUPPLIES-LTD
 cd MERIDIAN-INDUSTRIAL-SUPPLIES-LTD
 ```
+*(If you downloaded a ZIP archive, extract it so `index.php` sits directly at `C:\xampp\htdocs\MERIDIAN-INDUSTRIAL-SUPPLIES-LTD\index.php`.)*
 
-> **Note:** If you host the site under a different folder name or a dedicated Apache VirtualHost root (`/`), update `RewriteBase` in `.htaccess` accordingly.
+#### Step 3: Verify Apache `.htaccess` & `mod_rewrite` Settings
+1. Open `C:\xampp\apache\conf\httpd.conf` in Notepad or VS Code.
+2. Search for `mod_rewrite` and make sure this line does **not** start with `#`:
+   ```apache
+   LoadModule rewrite_module modules/mod_rewrite.so
+   ```
+3. Search for `<Directory "C:/xampp/htdocs">` and confirm `AllowOverride All` is set inside that block:
+   ```apache
+   <Directory "C:/xampp/htdocs">
+       Options Indexes FollowSymLinks Includes ExecCGI
+       AllowOverride All
+       Require all granted
+   </Directory>
+   ```
+4. Save the file.
 
----
+#### Step 4: Start Apache & MySQL
+1. Open **XAMPP Control Panel** (run as Administrator if Windows prompts for ports).
+2. Click **Start** next to **Apache** (turns green, ports `80, 443`).
+3. Click **Start** next to **MySQL** (turns green, port `3306`).
 
-### Step 2: Start Apache & MySQL and Verify `.htaccess` Support
-
-1. Start **Apache** and **MySQL/MariaDB** from your XAMPP Control Panel or terminal:
-   - **Linux:** `sudo /opt/lampp/lampp start`
-   - **Windows:** Start **Apache** and **MySQL** in the XAMPP Control Panel.
-2. Confirm Apache's `httpd.conf` allows `.htaccess` overrides for your document root (`AllowOverride All`) and loads `mod_rewrite`:
-   - `LoadModule rewrite_module modules/mod_rewrite.so` must be uncommented.
-   - Inside `<Directory "/opt/lampp/htdocs">` (or `C:/xampp/htdocs`), ensure `AllowOverride All` is set.
-   - Restart Apache if you edited `httpd.conf`.
-
----
-
-### Step 3: Import the Database (`database/SIWMS_database.sql`)
-
-The repository includes a complete phpMyAdmin export of the database at **`database/SIWMS_database.sql`** (20 InnoDB tables, foreign keys, `CHECK` constraints, `roles`, `zones` `Z01`–`Z10`, `locations`, `products`, `inventory_balances`, sample purchase/customer orders, and user accounts).
-
-Choose **either** Option A (phpMyAdmin GUI) or Option B (MySQL CLI).
-
-#### Option A: Import via phpMyAdmin (Browser GUI)
-
-1. Open **`http://localhost/phpmyadmin/`** in your browser.
-2. Click the **Import** tab at the top of phpMyAdmin (no need to create the database manually — `SIWMS_database.sql` includes `CREATE DATABASE IF NOT EXISTS SIWMS_database` and `USE SIWMS_database`).
-3. Click **Choose File** and select:
-   `MERIDIAN-INDUSTRIAL-SUPPLIES-LTD/database/SIWMS_database.sql`
-4. Keep **Format** set to `SQL` and click **Import** (or **Go**) at the bottom.
-5. Verify in the left sidebar that `SIWMS_database` now appears with **20 tables** (`audit_log`, `customer_orders`, `customer_order_lines`, `inspections`, `inspection_outcomes`, `inventory_balances`, `inventory_transactions`, `locations`, `pick_activities`, `products`, `purchase_orders`, `purchase_order_lines`, `receipts`, `receipt_lines`, `returns`, `return_lines`, `roles`, `shipments`, `users`, `zones`).
-
-#### Option B: Import via Terminal (`mysql` CLI)
-
-**Linux (XAMPP):**
-
-```bash
-/opt/lampp/bin/mysql -u root < /opt/lampp/htdocs/MERIDIAN-INDUSTRIAL-SUPPLIES-LTD/database/SIWMS_database.sql
-```
-
-**Windows (XAMPP):**
-
+#### Step 5: Import the Database (`schema.sql` then `seed.sql`)
+**Method A — PowerShell CLI (Fastest):**
 ```powershell
-C:\xampp\mysql\bin\mysql.exe -u root < C:\xampp\htdocs\MERIDIAN-INDUSTRIAL-SUPPLIES-LTD\database\SIWMS_database.sql
+cmd /c "C:\xampp\mysql\bin\mysql.exe -h 127.0.0.1 -u root < C:\xampp\htdocs\MERIDIAN-INDUSTRIAL-SUPPLIES-LTD\database\schema.sql"
+cmd /c "C:\xampp\mysql\bin\mysql.exe -h 127.0.0.1 -u root < C:\xampp\htdocs\MERIDIAN-INDUSTRIAL-SUPPLIES-LTD\database\seed.sql"
 ```
+*(Note: `cmd /c` is used because PowerShell does not support `<` input redirection directly. If your MySQL `root` user has a password, add `-p` after `-u root`.)*
 
-*(Add `-p` if your local MySQL `root` user requires a password.)*
+**Method B — phpMyAdmin Browser GUI:**
+1. Open **`http://localhost/phpmyadmin`** in your browser.
+2. Click the **Import** tab at the top.
+3. Click **Choose File**, select `C:\xampp\htdocs\MERIDIAN-INDUSTRIAL-SUPPLIES-LTD\database\schema.sql`, and click **Import** (or **Go**).
+4. In the left sidebar, click **`SIWMS_database`**, click **Import** again, select `database\seed.sql`, and click **Import**.
+5. Confirm **`SIWMS_database`** now shows **38 tables**.
 
-Verify the import succeeded:
-
-```bash
-/opt/lampp/bin/mysql -u root SIWMS_database -e "SHOW TABLES; SELECT zone_code, zone_name FROM zones ORDER BY zone_code;"
+#### Step 6: Create & Configure `.env`
+In PowerShell inside the project folder:
+```powershell
+Copy-Item .env.example .env
 ```
-
-You should see `20` tables and `10` rows (`Z01` through `Z10`).
-
----
-
-### Step 4: Create & Configure the `.env` File
-
-`config/database.php` automatically loads environment variables from `.env` (or `.env.local`) in the project root. `.env` is ignored by Git and blocked over HTTP by `.htaccess`.
-
-1. Generate a secure 64-character hex application key using PHP:
-
-   **Linux (XAMPP):**
-   ```bash
-   /opt/lampp/bin/php -r "echo bin2hex(random_bytes(32)) . PHP_EOL;"
-   ```
-
-   **Windows (XAMPP):**
-   ```powershell
-   C:\xampp\php\php.exe -r "echo bin2hex(random_bytes(32)) . PHP_EOL;"
-   ```
-
-2. Create a file named `.env` in the root folder (`MERIDIAN-INDUSTRIAL-SUPPLIES-LTD/.env`) with the following variables, substituting your own database credentials and generated keys:
-
+Open `.env` in a text editor and verify the Windows settings (keep `SIWMS_DB_SOCKET=` empty on Windows!):
 ```dotenv
-# Application Environment
+SIWMS_APP_NAME="Meridian SIWMS"
 SIWMS_APP_ENV=local
-SIWMS_APP_KEY=<paste-your-64-char-hex-key-here>
+SIWMS_APP_URL=http://localhost/MERIDIAN-INDUSTRIAL-SUPPLIES-LTD
+SIWMS_APP_KEY=6ae42301f2c953b95d7da73522eeedaeaa39dc41f6d655af97e92dce05e74828
+SIWMS_CURRENCY=NGN
+SIWMS_TIMEZONE=Africa/Lagos
 
-# Database Connection (SIWMS_database)
 SIWMS_DB_HOST=127.0.0.1
 SIWMS_DB_PORT=3306
 SIWMS_DB_NAME=SIWMS_database
 SIWMS_DB_USER=root
 SIWMS_DB_PASS=
 SIWMS_DB_CHARSET=utf8mb4
-# Linux XAMPP socket (leave empty on Windows or if connecting over TCP 127.0.0.1)
-SIWMS_DB_SOCKET=/opt/lampp/var/mysql/mysql.sock
-
-# Hardware & Optional OAuth Placeholders
-SIWMS_HARDWARE_API_KEY=<generate-a-random-hex-key-for-esp32>
-SIWMS_OAUTH_GOOGLE_CLIENT_ID=
-SIWMS_OAUTH_GOOGLE_CLIENT_SECRET=
-SIWMS_OAUTH_MICROSOFT_CLIENT_ID=
-SIWMS_OAUTH_MICROSOFT_CLIENT_SECRET=
+SIWMS_DB_SOCKET=
 ```
 
-> **Windows Note:** Leave `SIWMS_DB_SOCKET=` empty on Windows so PDO connects via TCP (`127.0.0.1:3306`).
+#### Step 7: Run Tests & Open the App
+```powershell
+C:\xampp\php\php.exe tests\run_tests.php
+```
+Expected output: `13 passed, 0 failed, 0 skipped`.
+Open your browser to **`http://localhost/MERIDIAN-INDUSTRIAL-SUPPLIES-LTD/`**.
 
-3. Verify PHP can connect to `SIWMS_database`:
+---
+
+### Option 2: macOS Setup (XAMPP or Homebrew)
+
+#### Path A — XAMPP for macOS (Recommended)
+
+1. **Install XAMPP:** Download XAMPP for macOS (PHP 8.2 / 8.3+) from [https://www.apachefriends.org](https://www.apachefriends.org) and install it into `/Applications/XAMPP`.
+2. **Place the Project in `htdocs`:**
+   ```bash
+   cd /Applications/XAMPP/xamppfiles/htdocs
+   git clone <your-repo-url> MERIDIAN-INDUSTRIAL-SUPPLIES-LTD
+   cd MERIDIAN-INDUSTRIAL-SUPPLIES-LTD
+   ```
+3. **Ensure Apache Allows `.htaccess`:**
+   Check `/Applications/XAMPP/xamppfiles/etc/httpd.conf` and verify `LoadModule rewrite_module modules/mod_rewrite.so` is uncommented and `<Directory "/Applications/XAMPP/xamppfiles/htdocs">` contains `AllowOverride All`.
+4. **Make Runtime Upload Folders Writable by Apache (`daemon` user on macOS XAMPP):**
+   ```bash
+   mkdir -p storage/product-images storage/documents storage/qr-codes
+   chmod -R 775 storage
+   ```
+   *(If Apache still reports permission denied when uploading product images or QC files, run `chmod -R 777 storage` for local development.)*
+5. **Start Apache & MySQL:**
+   Open **manager-osx** (`/Applications/XAMPP/manager-osx.app`) → **Manage Servers** tab → click **Start All** (wait until both **Apache Web Server** and **MySQL Database** turn green).
+   Or via Terminal:
+   ```bash
+   sudo /Applications/XAMPP/xamppfiles/xampp start
+   ```
+6. **Import the Database (`schema.sql` + `seed.sql`):**
+   ```bash
+   /Applications/XAMPP/xamppfiles/bin/mysql -h 127.0.0.1 -u root < database/schema.sql
+   /Applications/XAMPP/xamppfiles/bin/mysql -h 127.0.0.1 -u root < database/seed.sql
+   ```
+   *(You can also import both files in order via `http://localhost/phpmyadmin`.)*
+7. **Create `.env`:**
+   ```bash
+   cp .env.example .env
+   ```
+   Generate a fresh random app key if desired:
+   ```bash
+   /Applications/XAMPP/xamppfiles/bin/php -r "echo bin2hex(random_bytes(32)) . PHP_EOL;"
+   ```
+   Keep `SIWMS_DB_HOST=127.0.0.1` and `SIWMS_DB_SOCKET=` empty (or set `SIWMS_DB_SOCKET=/Applications/XAMPP/xamppfiles/var/mysql/mysql.sock` if you prefer Unix socket connections).
+8. **Verify & Launch:**
+   ```bash
+   /Applications/XAMPP/xamppfiles/bin/php tests/run_tests.php
+   ```
+   Open **`http://localhost/MERIDIAN-INDUSTRIAL-SUPPLIES-LTD/`** in Safari or Chrome.
+
+#### Path B — macOS Homebrew (No XAMPP Required)
+
+If you prefer native macOS Homebrew tooling:
+1. Install PHP 8.3 and MariaDB (or MySQL):
+   ```bash
+   brew install php@8.3 mariadb
+   brew services start mariadb
+   ```
+2. Import the database:
+   ```bash
+   mysql -h 127.0.0.1 -u root < database/schema.sql
+   mysql -h 127.0.0.1 -u root < database/seed.sql
+   ```
+3. Configure `.env` (`cp .env.example .env`, set `SIWMS_DB_HOST=127.0.0.1`, `SIWMS_DB_USER=root`, and your password if any).
+4. Start PHP's built-in development server from the project root:
+   ```bash
+   php -S 127.0.0.1:8000
+   ```
+   Open **`http://127.0.0.1:8000/login.php`** (note: `appBaseUrl()` automatically detects root serving when run via `php -S`).
+
+---
+
+### Option 3: Linux Setup (Ubuntu/Debian/Fedora Native LAMP or XAMPP)
+
+#### Path A — Native LAMP Stack (Ubuntu / Debian)
+
+1. **Install Apache, PHP 8.2/8.3, Required Extensions & MariaDB:**
+   ```bash
+   sudo apt update
+   sudo apt install -y apache2 mariadb-server php php-mysql php-mbstring php-fileinfo php-json libapache2-mod-php git
+   ```
+   *(On **Fedora / RHEL / Rocky**, run: `sudo dnf install -y httpd mariadb-server php php-mysqlnd php-mbstring php-json git` and enable `httpd` + `mariadb` via `systemctl`.)*
+
+2. **Enable Apache `mod_rewrite` & Start Services:**
+   ```bash
+   sudo a2enmod rewrite
+   sudo systemctl enable --now apache2 mariadb
+   ```
+
+3. **Clone into `/var/www/html` & Set Permissions:**
+   ```bash
+   cd /var/www/html
+   sudo git clone <your-repo-url> MERIDIAN-INDUSTRIAL-SUPPLIES-LTD
+   cd MERIDIAN-INDUSTRIAL-SUPPLIES-LTD
+   sudo mkdir -p storage/product-images storage/documents storage/qr-codes
+   sudo chown -R www-data:www-data storage
+   sudo chmod -R 775 storage
+   ```
+   *(On Fedora/RHEL, Apache runs as `apache:apache` instead of `www-data:www-data`, and you may need `sudo chcon -R -t httpd_sys_rw_content_t storage` if SELinux is enforcing.)*
+
+4. **Allow `.htaccess` Overrides in Apache:**
+   Create `/etc/apache2/conf-available/meridian-siwms.conf`:
+   ```apache
+   <Directory /var/www/html/MERIDIAN-INDUSTRIAL-SUPPLIES-LTD>
+       AllowOverride All
+       Require all granted
+   </Directory>
+   ```
+   Enable it and reload Apache:
+   ```bash
+   sudo a2enconf meridian-siwms
+   sudo systemctl reload apache2
+   ```
+
+5. **Create a Dedicated MySQL User & Import the Database:**
+   *(Ubuntu MariaDB uses `unix_socket` auth for `root` by default, so creating a password-authenticated local user is the cleanest approach.)*
+   ```bash
+   sudo mysql -e "CREATE USER IF NOT EXISTS 'siwms_user'@'127.0.0.1' IDENTIFIED BY 'SiwmsLocalPass123!'; GRANT ALL PRIVILEGES ON SIWMS_database.* TO 'siwms_user'@'127.0.0.1'; FLUSH PRIVILEGES;"
+   sudo mysql < database/schema.sql
+   sudo mysql < database/seed.sql
+   ```
+
+6. **Configure `.env`:**
+   ```bash
+   sudo cp .env.example .env
+   sudo nano .env
+   ```
+   Set:
+   ```dotenv
+   SIWMS_DB_HOST=127.0.0.1
+   SIWMS_DB_PORT=3306
+   SIWMS_DB_NAME=SIWMS_database
+   SIWMS_DB_USER=siwms_user
+   SIWMS_DB_PASS=SiwmsLocalPass123!
+   SIWMS_DB_CHARSET=utf8mb4
+   SIWMS_DB_SOCKET=
+   ```
+
+7. **Run Tests & Open in Browser:**
+   ```bash
+   php tests/run_tests.php
+   ```
+   Visit **`http://localhost/MERIDIAN-INDUSTRIAL-SUPPLIES-LTD/`**.
+
+#### Path B — XAMPP for Linux (`/opt/lampp`)
+
+1. Download and install XAMPP for Linux to `/opt/lampp`.
+2. Clone the repository into `/opt/lampp/htdocs/MERIDIAN-INDUSTRIAL-SUPPLIES-LTD`.
+3. Ensure `AllowOverride All` is set for `/opt/lampp/htdocs` in `/opt/lampp/etc/httpd.conf` and `storage/` is writable (`chmod -R 777 storage`).
+4. Start XAMPP and import the database:
+   ```bash
+   sudo /opt/lampp/lampp start
+   /opt/lampp/bin/mysql -u root < /opt/lampp/htdocs/MERIDIAN-INDUSTRIAL-SUPPLIES-LTD/database/schema.sql
+   /opt/lampp/bin/mysql -u root < /opt/lampp/htdocs/MERIDIAN-INDUSTRIAL-SUPPLIES-LTD/database/seed.sql
+   ```
+5. Copy `.env.example` to `.env` (you may set `SIWMS_DB_SOCKET=/opt/lampp/var/mysql/mysql.sock` or leave it empty with `SIWMS_DB_HOST=127.0.0.1`).
+6. Verify with `/opt/lampp/bin/php tests/run_tests.php` and open **`http://localhost/MERIDIAN-INDUSTRIAL-SUPPLIES-LTD/`**.
+
+---
+
+### Optional: Frontend & PHP Developer Tooling (npm / Composer)
+
+Meridian SIWMS works **immediately out-of-the-box** without Node.js or Composer because `assets/css/output.css` is precompiled and `includes/qrcode.php` generates scannable QR SVGs natively.
+
+If you plan to customise Tailwind utility classes or add Composer packages:
 
 ```bash
-/opt/lampp/bin/php -r "require 'config/database.php'; var_dump(getDbConnection()->query('SELECT DATABASE()')->fetchColumn());"
+# Optional: Install & rebuild Tailwind CSS
+npm install
+npm run build:css        # One-off minified build
+npm run watch:css        # Live rebuild while editing
+
+# Optional: Install Composer packages (chillerlan/php-qrcode & phpunit)
+composer install
 ```
 
-Expected output: `string(14) "SIWMS_database"`
+---
+
+## 8. Demo Login Accounts & Verification Checklist
+
+### Simulated Local Development Credentials
+
+All three roles share the local development password **`Meridian@2026`** (stored as bcrypt hashes in `database/seed.sql`):
+
+| Role | Email | Username | Password |
+|---|---|---|---|
+| **Administrator** | `admin@meridianindustrial.ng` | `admin` | `Meridian@2026` |
+| **Receiving & Quality Control Officer** | `qc@meridianindustrial.ng` | `qc_lead` | `Meridian@2026` |
+| **Warehouse Operator** | `operator@meridianindustrial.ng` | `operator` | `Meridian@2026` |
+
+### 60-Second Post-Setup Verification Checklist
+
+1. **`.env` Security Check:** Visit `http://localhost/MERIDIAN-INDUSTRIAL-SUPPLIES-LTD/.env` → must return **`403 Forbidden`**.
+2. **Sign In:** Visit `http://localhost/MERIDIAN-INDUSTRIAL-SUPPLIES-LTD/` → sign in as `admin` / `Meridian@2026`.
+3. **Live Dashboard:** Confirm all **14 KPI cards** show live numbers (not `--`) and all **6 Chart.js charts** render smoothly.
+4. **2D & 3D Warehouse Maps:** Open **Warehouse Management** → click any bin on the **2D Floor Plan (SVG)**, switch to **3D Warehouse (Three.js)** and drag/click a 3D rack, then open **QR Labels & Scanner** and click **Inspect** on any bin.
+5. **End-to-End Flow Test:** Try approving `PO-2026-0003` in **Procurement**, receiving it in **Goods Receiving**, inspecting it in **Quality Control**, putting it away in **Put-away Management**, and exporting a CSV in **Reports & Analytics**.
+6. **RBAC Check:** Sign out and sign in as `operator` (`Meridian@2026`) → verify **Administration** is hidden from the sidebar and directly visiting `modules/administration/index.php` shows **403 Access Denied**.
 
 ---
 
-### Step 5: Set Operator Account Passwords
+## 9. Running Automated Tests
 
-`database/SIWMS_database.sql` seeds three role tiers in `roles` (`1`: `Administrator`, `2`: `Receiving and QC`, `3`: `Warehouse Operator`). The demo placeholder accounts (`admin_demo`, `qc_demo`, `operator_demo`) carry `REPLACE_WITH_SECURE_PASSWORD_HASH` until you set passwords for them or add your own operator account.
+Run the built-in PHP QA suite (replace `php` with your platform's PHP binary if not on `PATH`):
 
-To set a password for an existing account (for example `admin_demo`) or create a new user:
+- **Windows (XAMPP):** `C:\xampp\php\php.exe tests\run_tests.php`
+- **macOS (XAMPP):** `/Applications/XAMPP/xamppfiles/bin/php tests/run_tests.php`
+- **Linux (LAMP):** `php tests/run_tests.php`
+- **Linux (XAMPP):** `/opt/lampp/bin/php tests/run_tests.php`
 
-1. Generate a bcrypt password hash via PHP CLI:
-
-   ```bash
-   /opt/lampp/bin/php -r "echo password_hash('ChangeMe123!', PASSWORD_BCRYPT) . PHP_EOL;"
-   ```
-
-2. Update or insert the user in `SIWMS_database`:
-
-   ```sql
-   -- Example: activate login for admin_demo with the generated bcrypt hash
-   UPDATE users
-   SET password_hash = '$2y$10$REPLACE_WITH_OUTPUT_FROM_PHP_PASSWORD_HASH'
-   WHERE username = 'admin_demo';
-   ```
-
-   Or create a new operator row:
-
-   ```sql
-   INSERT INTO users (role_id, username, full_name, password_hash, is_active)
-   VALUES (1, 'operator@meridiansupplies.com', 'WH1 Operator', '$2y$10$REPLACE_WITH_OUTPUT_FROM_PHP_PASSWORD_HASH', 1);
-   ```
+The suite verifies:
+- All 10 approved descriptive warehouse zones (and zero `Z01`-`Z10` legacy codes)
+- Default `NGN` currency configuration
+- Native PHP QR Code SVG generation
+- All 38 InnoDB tables present in both `database/schema.sql` and your live MySQL server
+- At least 15 simulated industrial products seeded
+- Strict rejection of negative stock operations
+- Strict rejection of capacity-exceeding put-away/transfer operations
+- Bcrypt verification of administrator credentials
 
 ---
 
-### Step 6: Launch and Verify in the Browser
+## 10. Troubleshooting Common Issues (Every Platform)
 
-1. Open **`http://localhost/MERIDIAN-INDUSTRIAL-SUPPLIES-LTD/`** in your browser.
-   - `.htaccess` redirects `/` (and legacy `/index.php`) automatically to `http://localhost/MERIDIAN-INDUSTRIAL-SUPPLIES-LTD/auth/login.php`.
-2. Verify `.env` protection by visiting `http://localhost/MERIDIAN-INDUSTRIAL-SUPPLIES-LTD/.env` — Apache should return **`403 Forbidden`**.
-3. Sign in at **`auth/login.php`** using an active operator account from Step 5.
-4. Upon authentication, you are redirected to **`dashboard/index.php`**, displaying live `SIWMS_database` metrics, WH1 zone coverage (`Z01`–`Z10`), and inventory balances.
-5. Click **Verify bin** or any row's **Inspect** button to verify the bottom-right `SiwmsToast` notification system.
-
----
-
-### Step 7: ESP32 Hardware Setup (Optional)
-
-1. Open `hardware/esp32/esp32.ino` in Arduino IDE (or PlatformIO).
-2. Copy/configure credentials in `hardware/esp32/config.h` (or gitignored `hardware/esp32/secrets.h`) with your Wi-Fi SSID, server IP (`http://<host-ip>/MERIDIAN-INDUSTRIAL-SUPPLIES-LTD/api/hardware.php`), and `SIWMS_HARDWARE_API_KEY`.
-3. Connect your ESP32 board and barcode scanner, compile, and flash the firmware.
-
----
-
-### Troubleshooting Common Setup Issues
-
-| Symptom | Cause | Fix |
+| Problem | Likely Cause | Fix |
 |---|---|---|
-| Visiting `/` shows **404** or directory listing | `mod_rewrite` disabled or `AllowOverride` set to `None` | Enable `mod_rewrite` in `httpd.conf`, set `AllowOverride All` for `htdocs`, and restart Apache. |
-| Redirect points to wrong path | Folder renamed or hosted at VirtualHost root `/` | Update `RewriteBase /MERIDIAN-INDUSTRIAL-SUPPLIES-LTD/` in `.htaccess` to match your URL base path. |
-| Database connection failed (`PDOException`) | MySQL stopped, wrong credentials, or bad socket path | Ensure MySQL is running, check `.env` `SIWMS_DB_USER` / `SIWMS_DB_PASS`, and set `SIWMS_DB_SOCKET=` empty on Windows. |
-| Login shows *"Invalid credentials"* | Account uses `REPLACE_WITH_SECURE_PASSWORD_HASH` | Generate a bcrypt hash with PHP (`password_hash`) and update `users.password_hash` per Step 5. |
-
----
-
-## Inventory Traceability
-
-Every stock movement maintains paired updates across `inventory_balances` and `inventory_transactions` inside database transactions (`dbTransaction()` in `config/database.php`):
-
-- Product ID & SKU
-- Non-negative quantity (`CHECK (quantity >= 0)`)
-- Source & destination locations (`WH1` hierarchy)
-- Stock status (`Available`, `Awaiting Inspection`, `Quarantined`, `Returned`, `Damaged`, `Rejected`, `Awaiting Disposal`)
-- Transaction type (`Receipt`, `Put-away`, `Transfer`, `Pick`, `Dispatch`, `Return`, `Adjustment`)
-- Responsible operator (`performed_by` foreign key to `users`)
-- UTC timestamp & reason reference
-
----
-
-## Project Structure
-
-```text
-MERIDIAN-INDUSTRIAL-SUPPLIES-LTD/
-│
-├── api/
-│   ├── auth.php                 # Operator login, forgot-password, and logout API
-│   ├── hardware.php
-│   ├── inventory.php
-│   ├── orders.php
-│   ├── receiving.php
-│   ├── reports.php
-│   ├── returns.php
-│   └── warehouse.php
-│
-├── assets/
-│   ├── css/
-│   │   ├── auth.css             # Split-screen authentication & carousel styles
-│   │   ├── components.css       # Shared Plus Jakarta Sans @font-face & SiwmsToast
-│   │   ├── dashboard.css        # WH1 operations dashboard styles
-│   │   ├── landing.css
-│   │   ├── main.css
-│   │   └── responsive.css
-│   ├── fonts/
-│   │   └── plus-jakarta-sans-*.woff2
-│   ├── images/
-│   │   ├── brand-mark.svg       # Shared 3D cube emblem
-│   │   └── favicon.svg          # Transparent #7072F3 3D cube SVG favicon
-│   └── js/
-│       ├── api.js
-│       ├── auth.js              # Form validation, password toggle, carousel & login fetch
-│       ├── dashboard.js         # Dashboard filters, charts, pager & bin validator
-│       ├── main.js
-│       ├── navigation.js
-│       └── notifications.js     # GSAP bottom-right SiwmsToast notification manager
-│
-├── auth/
-│   ├── _showcase.php            # 3-slide warehouse capability carousel partial
-│   ├── forgot-password.php
-│   └── login.php
-│
-├── config/
-│   ├── app.php
-│   └── database.php             # .env loader, PDO connection & dbTransaction()
-│
-├── dashboard/
-│   ├── index.php                # Authenticated Warehouse WH1 operations dashboard
-│   ├── inventory-summary.php
-│   └── warehouse-overview.php
-│
-├── database/
-│   ├── SIWMS_database.sql       # Complete exported phpMyAdmin database (schema + seed data)
-│   ├── schema.sql
-│   └── seeds.sql
-│
-├── hardware/
-│   └── esp32/
-│       ├── api_client.cpp
-│       ├── api_client.h
-│       ├── barcode_scanner.cpp
-│       ├── barcode_scanner.h
-│       ├── config.h
-│       └── esp32.ino
-│
-├── includes/
-│   ├── auth.php                 # Session lifecycle & requireAuth() guard
-│   ├── footer.php
-│   ├── functions.php
-│   ├── header.php
-│   └── sidebar.php
-│
-├── modules/
-│   ├── dispatch/index.php
-│   ├── inventory/{index,products,stock-levels,transactions}.php
-│   ├── packing/index.php
-│   ├── picking/index.php
-│   ├── receiving/{index,inspection,purchase-orders}.php
-│   ├── reports/index.php
-│   ├── returns/index.php
-│   └── warehouse/{floor-plan,index,locations,qr-codes,transfers}.php
-│
-├── services/
-│   ├── HardwareService.php
-│   ├── InventoryService.php
-│   ├── LocationService.php
-│   └── TransactionService.php
-│
-├── .gitignore
-├── .htaccess                    # Root redirect to auth/login.php & .env HTTP deny
-├── LICENSE
-└── README.md
-```
-
----
-
-## Project Status
-
-**Active Development** — Meridian SIWMS is developed as a university capstone project for academic and demonstration purposes under Meridian Industrial Supplies Ltd. Operational datasets are simulated.
+| **Visiting `/` gives 404 or directory listing** | Apache `mod_rewrite` disabled or `AllowOverride None` | Enable `mod_rewrite`, set `AllowOverride All` for `htdocs` / `/var/www/html`, and restart Apache. |
+| **`.env` is readable in the browser (not 403)** | `.htaccess` is ignored by Apache | Confirm `AllowOverride All` in Apache config and restart Apache. |
+| **MySQL `ERROR 2002` / `Unable to connect to SIWMS database`** | MySQL stopped, wrong host/socket, or bad password in `.env` | Start MySQL in XAMPP/systemd. Set `SIWMS_DB_HOST=127.0.0.1` and leave `SIWMS_DB_SOCKET=` empty on Windows/TCP. |
+| **MySQL `errno 150` when importing `schema.sql`** | Stale prototype tables from an older database import | Always import the latest `database/schema.sql` (it drops legacy v0 tables automatically) followed by `database/seed.sql`. |
+| **Apache won't start on Windows (Port 80 in use)** | IIS, Skype, or another web server is using port 80 | In XAMPP Control Panel → Apache **Config** → `httpd.conf`, change `Listen 80` to `Listen 8080` and access via `http://localhost:8080/MERIDIAN-INDUSTRIAL-SUPPLIES-LTD/`. |
+| **MySQL won't start (Port 3306 in use)** | Another local MySQL/MariaDB instance is already running | Stop the conflicting service (`brew services stop mysql` on macOS, `services.msc` on Windows, `systemctl stop mysql` on Linux) or update `SIWMS_DB_PORT` in `.env`. |
+| **Product image or QC evidence upload fails** | `storage/` directory isn't writable by Apache | Run `chmod -R 775 storage` (and `chown -R www-data:www-data storage` on Linux). |
+| **Camera QR scanner says permission denied** | Browsers only allow webcam access on `localhost` or `HTTPS` | Open the app via `http://localhost/...` (not a raw LAN IP over HTTP), or use the **Manual Location Lookup** input right next to the camera button. |
+| **CSRF token error on form submit** | Browser cookies disabled or stale tab after server restart | Refresh the page (`Cmd+R` / `Ctrl+R`) to receive a fresh session CSRF token and retry. |
+| **Hosted inside a different folder name** | `.htaccess` `RewriteBase` still points to `/MERIDIAN-INDUSTRIAL-SUPPLIES-LTD/` | Update `RewriteBase /your-folder-name/` (or `RewriteBase /` for a VirtualHost root) in `.htaccess`. |

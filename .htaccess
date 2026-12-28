@@ -1,14 +1,12 @@
 # Protect environment and local override files from direct HTTP access
-<FilesMatch "^(\.env(\..+)?|.*\.local\.php)$">
+<FilesMatch "^(\.env(\..+)?|.*\.local\.php|composer\.(json|lock)|package(-lock)?\.json)$">
     Require all denied
 </FilesMatch>
 
-# Redirect site root and legacy index.php directly to operator sign-in
-DirectoryIndex auth/login.php
+DirectoryIndex index.php
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
     RewriteBase /MERIDIAN-INDUSTRIAL-SUPPLIES-LTD/
     RewriteRule ^favicon\.ico$ assets/images/favicon.svg [R=302,L]
-    RewriteRule ^(?:index\.php)?$ auth/login.php [R=302,L]
 </IfModule>
